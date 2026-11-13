@@ -78,11 +78,11 @@ def fastk_parts(length):
     return max(1, -(-int(length) // PART_BP))
 
 
-def build_one(samtools_bin, fastk_bin, unit, k, outdir):
+def ensure_chrom_fasta(samtools_bin, unit, outdir):
+    """The unit's per-chromosome FASTA, extracted with samtools when missing
+    (e.g. after `cleanup`) or when the cached one is not this unit's sequence."""
     chrom_fa = chrom_fasta_path(outdir, unit["unit_id"])
-    ktab_prefix = ktab_prefix_path(outdir, unit["unit_id"], k)
     os.makedirs(os.path.dirname(chrom_fa), exist_ok=True)
-    os.makedirs(os.path.dirname(ktab_prefix), exist_ok=True)
 
     if os.path.exists(chrom_fa) and not cached_fasta_matches(chrom_fa, unit):
         log(f"  {unit['unit_id']}: cached sequence is not {unit['seq_id']} from "
@@ -97,6 +97,13 @@ def build_one(samtools_bin, fastk_bin, unit, k, outdir):
         os.replace(tmp, chrom_fa)
         with open(chrom_fa + ".src", "w") as f:
             f.write(unit_signature(unit))
+    return chrom_fa
+
+
+def build_one(samtools_bin, fastk_bin, unit, k, outdir):
+    chrom_fa = ensure_chrom_fasta(samtools_bin, unit, outdir)
+    ktab_prefix = ktab_prefix_path(outdir, unit["unit_id"], k)
+    os.makedirs(os.path.dirname(ktab_prefix), exist_ok=True)
 
     if not os.path.exists(ktab_prefix + ".ktab"):
         run(

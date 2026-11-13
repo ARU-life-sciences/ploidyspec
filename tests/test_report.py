@@ -77,6 +77,20 @@ class TestRenderReportHtml(unittest.TestCase):
         self.assertNotIn("Not run yet", out)
         self.assertNotIn("te-markers not run", out)
 
+    def test_te_subgenomes_section(self):
+        data = empty_data()
+        data["te_subgenomes"] = {
+            "summary": [{"k": "2", "chosen": "yes", "consistent_frac": "0.9781",
+                         "call": "subgenome_specific_repeats"}],
+            "blocks_summary": None, "rates": None, "copies": None, "foreign_segments": None,
+            "painting": "data:image/png;base64,DDDD",
+        }
+        out = render_report_html(data)
+        self.assertIn("Subgenome-specific repeats (te-subgenomes)", out)
+        self.assertIn("0.9781", out)
+        self.assertIn("data:image/png;base64,DDDD", out)
+        self.assertNotIn("Blocks-only run", out)
+
     def test_partial_species_degrades_gracefully(self):
         # mirrors most of the panel before te-markers was ever run: only
         # matrix/ has real data, everything else is absent

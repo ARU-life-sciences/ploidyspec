@@ -88,6 +88,7 @@ def collect_species_data(outdir):
             ),
         },
         "subgenomes": None,
+        "te_subgenomes": None,
         "rediploidization": None,
         "structure": None,
         "summary": _read_tsv(os.path.join(outdir, "summary.tsv")),
@@ -106,6 +107,17 @@ def collect_species_data(outdir):
             "summary": _read_tsv(os.path.join(rdir, "rediploidization_summary.tsv")),
             "fusions": _read_tsv(os.path.join(rdir, "fusions.tsv")),
             "by_chrom": _read_tsv(os.path.join(rdir, "rediploidization_by_chrom.tsv")),
+        }
+
+    tdir = os.path.join(outdir, "te_subgenomes")
+    if os.path.exists(os.path.join(tdir, "summary.tsv")):
+        data["te_subgenomes"] = {
+            "summary": _read_tsv(os.path.join(tdir, "summary.tsv")),
+            "blocks_summary": _read_tsv(os.path.join(outdir, "te_subgenomes_blocks", "summary.tsv")),
+            "rates": _read_tsv(os.path.join(tdir, "rates.tsv")),
+            "copies": _read_tsv(os.path.join(tdir, "copies.tsv")),
+            "foreign_segments": _read_tsv(os.path.join(tdir, "foreign_segments.tsv")),
+            "painting": _embed_image(os.path.join(tdir, "painting.png")),
         }
 
     auto_allo = _read_tsv(os.path.join(sdir, "auto_allo_index.tsv"))
@@ -292,6 +304,31 @@ def render_report_html(data):
 
     sections.append('<h2 class="part">Supplementary</h2>')
 
+    t = data.get("te_subgenomes")
+    if t:
+        blocks = (f"<h3>Blocks-only run (homeology-map blocks; clears the length check)</h3>"
+                  f"{_table_html(t.get('blocks_summary'))}") if t.get("blocks_summary") else ""
+        sections.append(
+            f"""<section>
+  <h2>Subgenome-specific repeats (te-subgenomes)</h2>
+  <p class="note">Repeat k-mers near-absent from some copies of a chromosome number and
+  abundant in others. A k-mer is consistent when its high copies fall in one cluster in
+  every set it splits; allopolyploid subgenomes with separate TE histories give many such
+  k-mers, autopolyploid copies few. The null shuffles each k-mer's high/low calls within each
+  set. The row marked chosen gives the call.</p>
+  {_table_html(t.get('summary'))}
+  {blocks}
+  <h3>Painting</h3>
+  {_img_html(t.get('painting'), 'windows painted by subgenome-specific repeat k-mers')}
+  <h3>Marker density per cluster (per Mb)</h3>
+  {_table_html(t.get('rates'))}
+  <h3>Copies</h3>
+  {_table_html(t.get('copies'))}
+  <h3>Foreign segments (runs painted as another cluster)</h3>
+  {_table_html(t.get('foreign_segments'), max_rows=50)}
+</section>"""
+        )
+
     s = data.get("subgenomes")
     if s:
         plot_imgs = "".join(
@@ -301,8 +338,9 @@ def render_report_html(data):
         )
         sections.append(
             f"""<section>
-  <h2>TE markers</h2>
-  <p class="note">Supplementary. Read the within-genome contrast
+  <h2>TE markers (pairwise index)</h2>
+  <p class="note">Supplementary; superseded by the subgenome-specific repeat test above where
+  that has run. Read the within-genome contrast
   (split_ratio by lineage), not absolute te_marker_fraction: a confirmed
   diploid (ddMalSylv1) reaches 0.25 per chromosome, above some allo
   anchors.</p>

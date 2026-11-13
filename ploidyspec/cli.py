@@ -23,6 +23,9 @@ Pipeline:
                          they match -- the phaser
   subgenome-report   -> consolidates te-markers output into a continuous auto<->allo index
                          and subgenome-assignment summary
+  te-subgenomes      -> subgenome-specific repeat k-mers across all chromosome numbers, with a
+                         shuffle null, a call, and window painting (run by `all --with-te-markers`;
+                         read by summary/report/panel in place of the te-markers index)
   rediploidization   -> chromosome fusions between haplotype copies, lineage structure along
                          each chromosome, and a per-chromosome rediploidization state
                          (run by `all`; uses te-markers output if present)
@@ -74,6 +77,9 @@ from .simulate import DEFAULTS as SIM_DEFAULTS, SCENARIOS, simulate
 from .structure import compute_structure
 from .panel import build_panel
 from .subgenome_report import compute_subgenome_report
+from .te_subgenomes import add_arguments as add_te_subgenome_args
+from .te_subgenomes import compute_te_subgenomes
+from .te_subgenomes import options as te_subgenome_options
 from .te_markers import (
     DEFAULT_MARKER_K,
     DEFAULT_MIN_COUNT,
@@ -471,6 +477,17 @@ def cmd_subgenome_report(args):
     compute_subgenome_report(args.outdir)
 
 
+def cmd_te_subgenomes(args):
+    seq_tsv = os.path.join(args.outdir, "sequences.tsv")
+    if not os.path.exists(seq_tsv):
+        raise SystemExit(f"{seq_tsv} not found -- run `prepare` (and `homeologs`) first")
+    samtools_bin = find_tool(args.samtools, "samtools*", "samtools")
+    best = compute_te_subgenomes(args.outdir, te_subgenome_options(args, procs=args.threads), samtools_bin)
+    if best:
+        log(f"te-subgenomes: k={best['k']} call {best['call']}; wrote te_subgenomes/ and "
+            f"te_subgenomes_blocks/ in {args.outdir}")
+
+
 def cmd_rediploidization(args):
     seq_tsv = os.path.join(args.outdir, "sequences.tsv")
     pairs_tsv = os.path.join(matrix_dir(args.outdir), "whole_chrom_pairs.tsv")
@@ -545,7 +562,7 @@ def cmd_check(args):
 
     ok = True
     print(f"ploidyspec {__version__} (Python {sys.version.split()[0]})")
-    for mod in ("numpy", "matplotlib"):
+    for mod in ("numpy", "scipy", "matplotlib"):
         try:
             m = importlib.import_module(mod)
             print(f"  ok       {mod} {getattr(m, '__version__', '')}")
@@ -603,6 +620,7 @@ def cmd_all(args):
         cmd_te_markers_windowed(args)
     if run_te_markers:
         cmd_subgenome_report(args)
+        cmd_te_subgenomes(args)
     cmd_rediploidization(args)
     cmd_summary(args)
     cmd_report(args)
@@ -660,6 +678,7 @@ def main(argv=None):
     add_common_args(p_all)
     add_window_k_arg(p_all)
     add_marker_args(p_all)
+    add_te_subgenome_args(p_all)
     add_rediploidization_args(p_all)
     p_all.add_argument(
         "--window", type=int, default=250_000, help="window size in bp (default 250000)"
@@ -693,8 +712,9 @@ def main(argv=None):
     p_all.add_argument(
         "--with-te-markers",
         action="store_true",
-        help="also run te-markers + subgenome-report (opt-in: moderate cost, reuses "
-        "existing k-mer tables where possible)",
+        help="also run te-markers + subgenome-report + te-subgenomes (opt-in: moderate "
+        "cost; te-subgenomes reads each chromosome FASTA twice and keeps its k-mer counts "
+        "in te_subgenomes/counts_*.npz)",
     )
     p_all.add_argument(
         "--with-te-markers-windowed",
@@ -707,8 +727,8 @@ def main(argv=None):
         "--full",
         action="store_true",
         help="every stage that adds a reading: --with-windowed-homeologs (residual "
-        "tetrasomy, exchange, the homeology map) and --with-te-markers (the auto/allo "
-        "TE index). Not --with-te-markers-windowed, the most expensive",
+        "tetrasomy, exchange, the homeology map) and --with-te-markers (the TE index and "
+        "the subgenome-specific repeat test). Not --with-te-markers-windowed, the most expensive",
     )
     p_all.add_argument(
         "--cleanup",
@@ -801,6 +821,17 @@ def main(argv=None):
         help="step size in bp (default: same as --window, i.e. tumbling windows)",
     )
     p_te_win.set_defaults(func=cmd_te_markers_windowed)
+
+    p_te_sub = sub.add_parser(
+        "te-subgenomes",
+        help="subgenome-specific repeat k-mers: do the same repeats mark one group of copies "
+        "across chromosome numbers (allo-like subgenomes), beyond a shuffle null? Clusters the "
+        "copies, calls, and paints windows (run after homeologs; windowed-homeologs adds the "
+        "blocks-only run that clears the length check)",
+    )
+    add_common_args(p_te_sub)
+    add_te_subgenome_args(p_te_sub)
+    p_te_sub.set_defaults(func=cmd_te_subgenomes)
 
     p_report = sub.add_parser(
         "report",

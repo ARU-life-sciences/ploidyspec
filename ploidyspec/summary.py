@@ -87,6 +87,8 @@ def gather(outdir):
     subgenomes = {r["metric"]: r["value"] for r in
                   _read(os.path.join(outdir, "homeologs", "subgenome_partition.tsv")) or []}
     lineage = _read(os.path.join(outdir, "subgenomes", "te_marker_fraction_by_lineage.tsv")) or []
+    from .te_subgenomes import panel_row as te_subgenomes_row
+    te_sub = te_subgenomes_row(outdir)
     return dict(
         species=species,
         copies=int(copies) if str(copies).isdigit() else 0,
@@ -106,6 +108,7 @@ def gather(outdir):
         extra_sets=extra_sets,
         subgenomes=subgenomes,
         te=te,
+        te_sub=te_sub,
         te_splits=[_num(r["split_ratio"]) for r in lineage if _num(r.get("split_ratio")) is not None],
     )
 
@@ -497,7 +500,54 @@ def _answer_structure(g):
             "medium", ev)
 
 
+def _agree(text):
+    """'a/b' -> (a, b), or (0, 0)."""
+    try:
+        a, b = (int(x) for x in text.split("/"))
+        return a, b
+    except (AttributeError, ValueError):
+        return 0, 0
+
+
+def answer_te_subgenomes(t):
+    """The te-subgenomes call, in words: are the same repeat k-mers enriched in one
+    group of copies across chromosome numbers (subgenomes), beyond the shuffle null?"""
+    cf, nm = _num(t["consistent_frac"]), _num(t["null_max"])
+    a, b = _agree(t["sets_agreeing"])
+    blocks = t["blocks_call"]
+    ev = (f"te-subgenomes: consistent fraction {cf:.2f} vs shuffled max {nm:.3f} (p = {t['p']}), "
+          f"k = {t['k']} clusters of {t['cluster_sizes']} copies, {a}/{b} sets agree with homeolog distance")
+    if blocks and blocks != "n/a":
+        ev += f"; blocks-only run: {blocks} ({t['blocks_consistent_frac']})"
+    call = t["call"]
+    if call == "subgenome_specific_repeats":
+        conf = "high" if cf >= 0.5 and b and a / b >= 0.9 else "medium"
+        return (f"Subgenome-specific repeats: the same repeat k-mers mark one group of copies across "
+                f"chromosome numbers ({t['clusters']}), as when progenitors with separate TE histories "
+                "merged (allo-like). An autopolyploid's copies differ chromosome by chromosome instead.",
+                conf, ev)
+    if call == "none_disagrees_with_distance":
+        return (f"Repeat k-mers split the copies beyond the null, but the split agrees with homeolog "
+                f"distance on only {a}/{b} sets, so it is not read as subgenomes (an odd haplotype, or "
+                "repeat turnover after the duplication).", "low", ev)
+    if call == "none_too_few_sets":
+        return (f"Repeat k-mers split the copies beyond the null, but only {b} set(s) can be checked "
+                "against homeolog distance; not called.", "low", ev)
+    if call == "none_length_confounded":
+        return ("Repeat k-mers split the copies, but the split follows chromosome length (one cluster "
+                "takes the shorter homeolog) and the blocks-only run does not hold up; not called.",
+                "low", ev)
+    if call == "none_within_null":
+        return ("No subgenome-specific repeats: the repeat split is no stronger than with copies "
+                "shuffled.", "medium", ev)
+    return ("No subgenome-specific repeats: copies differ in repeat content chromosome by chromosome, "
+            "not as subgenomes. Expected for an autopolyploid, or for an allopolyploid whose "
+            "progenitors shared their repeat landscape.", "medium", ev)
+
+
 def answer_te(g):
+    if g.get("te_sub"):
+        return answer_te_subgenomes(g["te_sub"])
     if not g["te"]:
         return "TE markers not run for this species.", "not assessable", ""
     abs_frac = g["te"].get("te_marker_fraction_mean") or ""

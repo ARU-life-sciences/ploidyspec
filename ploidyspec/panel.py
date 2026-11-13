@@ -11,6 +11,8 @@ Writes to --outdir (core outputs, ROADMAP Phase 2 option B):
 - genome_partition.tsv: every species' significant diffuse partitions.
 - rediploidization_panel.tsv: one row per species from rediploidization_summary.tsv.
 - species_summaries.tsv: the four plain-language answers per species (summary.py).
+- te_subgenomes_panel.tsv: the subgenome-specific repeat call per species
+  (te_subgenomes.panel_row), for species that ran the te-subgenomes stage.
 
 and to --outdir/supplementary/:
 - te_markers_panel.tsv: TE-marker readings. The within-genome contrast
@@ -258,7 +260,8 @@ def poly_space(raw, categories, outdir):
 def build_panel(results_dir, outdir, categories_path=None):
     supp = os.path.join(outdir, "supplementary")
     os.makedirs(supp, exist_ok=True)
-    summary, synchrony, partitions, redip, te_rows = {}, [], [], {}, {}
+    from .te_subgenomes import PANEL_FIELDS as TE_SUB_FIELDS, panel_row as te_subgenomes_row
+    summary, synchrony, partitions, redip, te_rows, te_sub = {}, [], [], {}, {}, {}
     for species, path in species_dirs(results_dir):
         sync, parts = species_structure(species, path)
         synchrony.append(sync)
@@ -269,6 +272,9 @@ def build_panel(results_dir, outdir, categories_path=None):
         t = te_markers_row(species, path)
         if t:
             te_rows[species] = t
+        ts = te_subgenomes_row(path)
+        if ts:
+            te_sub[species] = ts
         summary[species] = summary_row(species, path, sync, parts, r)
     log(f"panel: {len(summary)} species from {results_dir}")
 
@@ -283,6 +289,9 @@ def build_panel(results_dir, outdir, categories_path=None):
     from .summary import FIELDS as SUMMARY_TSV_FIELDS, summarize_species
     summaries = [r for species, path in species_dirs(results_dir) for r in summarize_species(path)]
     write_tsv(os.path.join(outdir, "species_summaries.tsv"), SUMMARY_TSV_FIELDS, summaries)
+    if te_sub:
+        write_tsv(os.path.join(outdir, "te_subgenomes_panel.tsv"), TE_SUB_FIELDS,
+                  [te_sub[s] for s in sorted(te_sub, key=str.lower)])
     write_tsv(os.path.join(supp, "te_markers_panel.tsv"), TE_FIELDS,
               [te_rows[s] for s in sorted(te_rows)])
 
@@ -291,5 +300,6 @@ def build_panel(results_dir, outdir, categories_path=None):
         categories = {r["species"]: r["category"] for r in read_tsv(categories_path) or []}
     poly_space(features(summary, te_rows, redip), categories, supp)
     log(f"wrote panel_summary.tsv, genome_partition.tsv"
-        f"{', rediploidization_panel.tsv' if redip else ''} in {outdir}; "
+        f"{', rediploidization_panel.tsv' if redip else ''}"
+        f"{', te_subgenomes_panel.tsv' if te_sub else ''} in {outdir}; "
         f"te_markers_panel.tsv and poly_space_* in {supp}")

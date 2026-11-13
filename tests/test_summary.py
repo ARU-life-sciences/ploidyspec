@@ -38,7 +38,44 @@ def answers(d):
     return {r["question"]: r for r in summarize_species(d)}
 
 
+TE_SUMMARY = ["k", "chosen", "n_multiset_kmers", "consistent_frac", "null_mean", "null_max", "p", "cluster_sizes",
+              "clusters_follow_hap_files", "chroms_agreeing_with_distance", "length_split_sets",
+              "shorter_in_one_cluster", "median_length_ratio", "call"]
+
+
+def te_subgenomes(d, call, cf="0.91", agree="9/9"):
+    write(os.path.join(d, "te_subgenomes", "summary.tsv"), TE_SUMMARY,
+          [["2", "yes", "5000", cf, "0.01", "0.02", "0.005", "20,20", "False", agree, "0", "0", "nan", call]])
+    write(os.path.join(d, "te_subgenomes", "clusters.tsv"), ["unit", "hap", "chrom", "set", "cluster"],
+          [["HAP1_chr01", "HAP1", "chr01", "0", "S1"], ["HAP2_chr01", "HAP2", "chr01", "0", "S2"]])
+
+
 class TestSummary(unittest.TestCase):
+    def test_te_answer_reads_the_subgenome_repeat_call(self):
+        with tempfile.TemporaryDirectory() as d:
+            species(d, 4, ["resolved_lineages"] * 10)
+            te_subgenomes(d, "subgenome_specific_repeats")
+            te = answers(d)["te_markers"]
+            self.assertIn("Subgenome-specific repeats", te["answer"])
+            self.assertIn("S1: chr01[HAP1] | S2: chr01[HAP2]", te["answer"])
+            self.assertEqual(te["confidence"], "high")
+
+    def test_te_answer_without_subgenomes(self):
+        with tempfile.TemporaryDirectory() as d:
+            species(d, 4, ["tetrasomic_like"] * 10)
+            te_subgenomes(d, "none", cf="0.03")
+            te = answers(d)["te_markers"]
+            self.assertIn("No subgenome-specific repeats", te["answer"])
+            self.assertEqual(te["confidence"], "medium")
+
+    def test_te_answer_disagreeing_with_distance_is_low(self):
+        with tempfile.TemporaryDirectory() as d:
+            species(d, 4, ["resolved_lineages"] * 10)
+            te_subgenomes(d, "none_disagrees_with_distance", cf="0.95", agree="3/9")
+            te = answers(d)["te_markers"]
+            self.assertIn("3/9", te["answer"])
+            self.assertEqual(te["confidence"], "low")
+
     def test_tetrasomic_autotetraploid(self):
         with tempfile.TemporaryDirectory() as d:
             species(d, 4, ["tetrasomic_like"] * 9 + ["candidate"])

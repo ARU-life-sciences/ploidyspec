@@ -20,6 +20,8 @@ results/<species>/
   windowed/                       divergence along each copy against the other copies of the same chromosome
   homeologs/                      ancient (paleopolyploid) homeolog pairs and their windowed tracks
   subgenomes/                     fossil-TE marker output, windowed subgenome painting, auto/allo index
+  te_subgenomes/                  subgenome-specific repeat test: call, clusters, painting
+  te_subgenomes_blocks/           the same counted over homeology-map blocks only
   structure/                      inheritance-mode metrics, diffuse genome-wide chromosome partitions
   rediploidization/               chromosome fusions, per-chromosome lineage structure and rediploidization state
 ```
@@ -610,6 +612,60 @@ sequence matched the *other* side's markers — candidate
 homeologous-exchange/introgression coordinates, ready to cross-reference
 against `windowed/`'s divergence track or an assembly viewer.
 
+## `te_subgenomes/` — subgenome-specific repeats (the TE call)
+
+Written by `ploidyspec te-subgenomes` (and by `all --with-te-markers`/`--full`).
+Asks whether the same repeat k-mers mark one group of copies across
+chromosome numbers, as when progenitors with separate TE histories merged
+(allo-like), rather than differing copy by copy (auto-like). Where it has run,
+the summary's TE answer and the report read it instead of the pairwise
+`subgenomes/` index; `rediploidization` still uses `subgenomes/` for its
+`te_split` column.
+
+Method: homeologous sets are all copies of a number joined with the copies of
+its homeolog partners (`homeologs/homeolog_pairs.tsv`). A k-mer (k = 15) is
+differential in a set when its copies split at the largest gap in density into
+high (each >= 20 occurrences) and low (>= 10x lower: near-absence). Copies are
+clustered (average linkage on phi over k-mers differential in >= 2 sets); a
+k-mer is **consistent** when, in every set it splits, its high copies fall in
+one cluster that holds none of its low copies. The null shuffles each k-mer's
+calls among each set's copies, which keeps every per-set split and breaks the
+linkage across sets. Windows are then painted by Poisson likelihood of their
+marker counts under each cluster's rates. `te_subgenomes_blocks/` repeats the
+count over homeology-map blocks only (no painting), which removes most of the
+length difference between homeologs.
+
+**`summary.tsv`**: one row per number of clusters tried (k = 2..4); `chosen`
+marks the smallest k whose consistent fraction is >= 0.9 of the best.
+`consistent_frac`, `null_mean`/`null_max`/`p` (200 shuffles),
+`cluster_sizes`, `clusters_follow_hap_files` (each cluster one haplotype file:
+a phasing artefact warning), `chroms_agreeing_with_distance` (sets whose TE
+split matches the split by whole-chromosome distance), the length check, and
+`call`, decided in this order:
+
+| call | when |
+|---|---|
+| `none` | consistent fraction < 0.15 (provisional: panel allo >= 0.17, auto <= 0.08) |
+| `none_within_null` | not above the null maximum |
+| `none_too_few_sets` | fewer than 5 sets can be checked against distance |
+| `none_disagrees_with_distance` | the TE split matches distance on < 2/3 of them |
+| `none_length_confounded` | one cluster takes the shorter homeolog in >= 80% of split sets (median ratio >= 1.5), and the blocks-only run does not hold up |
+| `subgenome_specific_repeats` | otherwise |
+
+**`clusters.tsv`**: each copy's set and cluster (S1, S2, ...). **`windows.tsv`**:
+500 kb windows per copy: marker counts per cluster, assigned cluster
+(`ambiguous` under 5 nats, `none` without markers) and the log-likelihood
+ratio. **`painting.png`**: those windows as one row per copy.
+**`copies.tsv`**: per copy, the fraction of windows painted home and foreign.
+**`foreign_segments.tsv`**: runs of >= 3 windows painted as another cluster
+(candidate exchanges, or phasing/scaffolding switches; markers are learned
+from the copies they paint, so this is not leave-one-out). **`rates.tsv`**:
+marker density of each cluster's markers inside each cluster's copies (per Mb).
+**`phi.tsv`**: the copy-by-copy correlation the clusters come from.
+**`distance_agreement.tsv`**, **`length_check.tsv`**, **`per_set.tsv`**,
+**`sets.tsv`**: diagnostics. `counts_k15_h20.npz` caches the k-mer counts
+(large; not needed to read the results).
+
 ## `rediploidization/` — fusions, lineage structure, rediploidization state
 
 Pulls together the rediploidization evidence the other stages compute, plus one
@@ -927,6 +983,13 @@ collects every species' outputs. Core tables:
   for species that haven't run the stage.
 - `rediploidization_panel.tsv`: one row per species from
   `rediploidization_summary.tsv`.
+- `te_subgenomes_panel.tsv`: one row per species that ran `te-subgenomes`: the
+  whole-chromosome `call` and its scores, `excess_over_null` (consistent
+  fraction minus null maximum), sets agreeing with distance, the blocks-only
+  call (`n/a` where it restricted nothing: no set spans two numbers, or no
+  homeology blocks), numbers whose copies fall in different clusters, the mean
+  painted-foreign fraction and the cluster membership
+  (`S1: chr01,chr04,... | S2: ...`; `chr20[HAP1]` when a number's copies split).
 
 Supplementary (`supplementary/`):
 - `te_markers_panel.tsv`: `te_split_median` (the within-genome contrast:

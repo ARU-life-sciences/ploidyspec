@@ -182,8 +182,12 @@ Opt-in stages (moderate-to-expensive; flags on `all`, or run individually):
   These tracks feed the residual-tetrasomy and homeologous-exchange readings of
   `rediploidization`. The map's cost grows with the square of the chromosome count
   (about 2 h on 8 threads for 40 chromosomes of ~100 Mb).
-- `--with-te-markers` — differential fossil-TE k-mer markers between same-chromosome
-  haplotype copies (the auto&harr;allo index), plus `subgenome-report`'s summary.
+- `--with-te-markers` — the subgenome-specific repeat test (`te-subgenomes`): do the
+  same repeat k-mers mark one group of copies across chromosome numbers, beyond a
+  shuffle null? It gives the summary's TE answer and a painting of each copy, and works
+  with two copies per number. Also runs the older pairwise markers between
+  same-chromosome copies (the auto&harr;allo index, which `rediploidization` uses),
+  plus `subgenome-report`'s summary.
 - `--with-te-markers-windowed` — the most expensive stage: paints windows along each
   haplotype copy by which subgenome's markers they match (implies
   `--with-te-markers`; not part of `--full`). It separates subgenomes window by window
