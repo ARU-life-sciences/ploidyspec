@@ -1,34 +1,30 @@
+__pycache__
+*.egg-info/
+build/
+/.worktrees
+superseded/
+tmp/
+
+# local tool builds
 /samtools-1.24
 /FASTK-1.2
-__pycache__
+
+# The panel (results, manifests, Sanger workflows, analysis scripts) lives in
+# its own repository, ploidyspec-results. Locally these are links into it, and
+# data/ holds downloaded assemblies; none of it belongs to the code.
+/results
+/logs
+/scripts
 /data
+/scan
+/papers*
+
+# outputs of running ploidyspec inside this directory
 ktabs
 ktabs_k*
 chroms
 tmp_matrix
 tmp_windowed
+tmp_rediploidization
 lsf.*.out
 lsf.*.err
-lsf.verify.*.out
-lsf.verify.*.err
-te_markers_*x*.tsv
-/logs
-*.egg-info/
-build/
-tmp_rediploidization
-/.worktrees
-superseded/
-tmp/
-# per-window tables live alongside the results, not in git (images and
-# summary tables are tracked), except one table per species of divergence
-# along the chromosomes and its window complexity (~25 MB in git for the panel)
-results/*/windowed/*.tsv
-!results/*/windowed/windowed_all.tsv
-!results/*/windowed/window_complexity.tsv
-results/*/homeologs/windowed_*.tsv
-results/*/subgenomes/te_markers_windowed_*.tsv
-/scan
-# k-mer count caches from scripts/te_subgenomes.py (rebuilt on demand)
-results/*/te_subgenomes*/counts_k*_h*.npz
-# assemblies copied in for runs that are not in the ToL data tree (e.g. ENA downloads)
-results/*/inputs/

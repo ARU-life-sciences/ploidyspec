@@ -84,7 +84,7 @@ number can come from the headers, or ploidyspec can work it out:
 
 Each haplotype must still be chromosome-scale. A haplotype assembled only to contigs
 can be placed on another, scaffolded haplotype of the same individual first with
-`workflows/prep/scaffold_by_reference.py` (minimap2).
+`workflows/prep/scaffold_by_reference.py` (minimap2) in the ploidyspec-results repository.
 
 **Chromosome number** — any of:
 - `chromosome: <N>` (or `chromosome<N>`, case-insensitive) anywhere in the description.
@@ -101,7 +101,7 @@ can be placed on another, scaffolded haplotype of the same individual first with
 If your assembly's headers match none of these, override with
 `--chrom-regex`/`--hap-regex` (a regex with one capturing group for the number; patterns
 combined with `|` may each have their own group, and the one that matched is used). A
-real example from this project's `workflows/sanger/jobs.tsv`:
+real example from the panel's `workflows/sanger/jobs.tsv` (ploidyspec-results):
 
 ```
 # drLytSali1: manifest rows labelled AUTO, scaffolds named "SUPER_<N>_HAP<M>", so the
@@ -123,7 +123,7 @@ haplotype's headers carry chromosome numbers and another's do not, all are numbe
 automatically.
 
 A **manifest** (`--manifest`, instead of `--fasta`) is a TSV of
-`<fasta_path>\t<haplotype_label|AUTO>`, one row per assembly file — see `manifests/daBudDavi1.tsv` for a real example. Use an explicit label
+`<fasta_path>\t<haplotype_label|AUTO>`, one row per assembly file — see `manifests/daBudDavi1.tsv` in ploidyspec-results for a real example. Use an explicit label
 (`HAP1`, `HAP2`, ...) when one file is exactly one haplotype copy; use `AUTO` when a
 single file contains multiple haplotype copies distinguished by header (matched via
 `--hap-regex`/the default above).
@@ -255,6 +255,13 @@ Sanger farm):
 
 Method reference for the fossil-TE marker stages:
 https://github.com/KamilSJaron/k-mer-approaches-for-biodiversity-genomics/wiki/Separate-sub-genomes-of-an-allopolyploid
+
+## The species panel
+
+The panel of assemblies this was developed and calibrated on (per-species results,
+manifests, the Sanger Tree of Life LSF workflows, panel tables and figures) is in a
+separate repository, ploidyspec-results, so that this one holds the tool, its tests
+and its simulations only. Its `./ploidyspec.sh` runs this checkout.
 
 ## Licence
 
