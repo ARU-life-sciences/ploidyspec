@@ -67,7 +67,7 @@ Scenarios:
   family across all their chromosomes (a burst spread through a progenitor
   genome). The progenitor's other chromosomes then share the family's
   k-mers with every window, so the homeology map must still find chr1's two
-  partners (it does with repeat k-mers left out: --map-max-count).
+  partners (it does with repeat k-mers left out, the --map-max-count default).
 - mislabelled: the autotetraploid, but HAP4's file numbers its chromosomes in a
   shifted order (its chr1 is really chr2, ...) and HAP3's file swaps chr5 and
   chr6 -- the ddLepDrab1 and ddHesMatr1 assembly-labelling problems. The

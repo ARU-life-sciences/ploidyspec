@@ -28,7 +28,6 @@ RUN_ARGS = ["--k", "15,23", "--min-len", "400000", "--window", "100000",
             "--min-segment-bp", "200000", "--residual-min-run", "3",
             "--with-te-markers", "--with-windowed-homeologs",
             "--threads", "4"]
-MAP_MAX_COUNT = 3  # segmental_shared_te: the homeology map rerun with repeat k-mers left out
 
 
 def read_tsv(path):
@@ -45,12 +44,15 @@ class TestEndToEnd(unittest.TestCase):
         for name in SCENARIOS:
             main(["all", "--manifest", os.path.join(cls.tmp, name, "manifest.tsv"),
                   "--outdir", os.path.join(cls.tmp, "results", name)] + RUN_ARGS)
-        # segmental_shared_te: keep the default map, then redo it without repeat k-mers
+        # segmental_shared_te: the default (repeat-capped) map, against one with every k-mer kept
         shared = os.path.join(cls.tmp, "results", "segmental_shared_te")
-        shutil.copy(os.path.join(shared, "homeologs", "homeology_map_summary.tsv"),
+        every = os.path.join(cls.tmp, "shared_te_all_kmers")
+        shutil.copytree(shared, every, symlinks=True)
+        main(["windowed-homeologs", "--outdir", every, "--map-only", "--window", "100000",
+              "--min-segment-bp", "200000", "--threads", "4", "--map-max-count", "0"])
+        shutil.copy(os.path.join(every, "homeologs", "homeology_map_summary.tsv"),
                     os.path.join(shared, "homeologs", "homeology_map_summary.all_kmers.tsv"))
-        main(["windowed-homeologs", "--outdir", shared, "--map-only", "--window", "100000",
-              "--min-segment-bp", "200000", "--threads", "4", "--map-max-count", str(MAP_MAX_COUNT)])
+        shutil.rmtree(every, ignore_errors=True)
         build_panel(os.path.join(cls.tmp, "results"), os.path.join(cls.tmp, "panel"))
 
     @classmethod

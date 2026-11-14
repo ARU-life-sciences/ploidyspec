@@ -89,6 +89,10 @@ WINDOWS_TSV = "windowed_homeology_map.tsv"  # raw per-window rows (gitignored)
 MAP_TSV = "homeology_map.tsv"
 BLOCKS_TSV = "homeolog_blocks.tsv"
 SUMMARY_TSV = "homeology_map_summary.tsv"
+# leave out k-mers occurring more than this many times in a chromosome (0 = keep all):
+# repeat families shared across a progenitor genome otherwise hide arm-level partners
+# (OncMaso1 duplicated 0.17 -> 0.36, lpTriAest6 reciprocal blocks 2/53 -> 182/219)
+DEFAULT_MAP_MAX_COUNT = 3
 
 MAP_FIELDS = ["anchor", "chrom", "win_start", "win_end", "best", "best_dist", "second", "second_dist",
               "median_dist", "z", "homeolog_like"]
@@ -105,7 +109,7 @@ def reference_hap(units):
 
 
 def compute_homeology_map(seq_tsv, outdir, samtools_bin, fastk_bin, logex_bin, histex_bin,
-                          window, step, threads, min_segment_bp, k=MAP_K, reuse=False, max_count=0):
+                          window, step, threads, min_segment_bp, k=MAP_K, reuse=False, max_count=DEFAULT_MAP_MAX_COUNT):
     """All-vs-all windowed comparison within one haplotype, then blocks.
     reuse: analyse an existing raw window table instead of recomputing it, when
     it covers exactly the current haplotype's chromosomes (only the analysis

@@ -56,7 +56,8 @@ from .manifest import CHROM_NAMING, DEFAULT_CHROM_REGEXES, DEFAULT_HAP_REGEX, pr
 from .kmer_tables import build_all, load_sequences
 from .whole_matrix import compute_matrix
 from .windowed import CONTROLS_TSV, compute_homeolog_controls, compute_windowed, compute_windowed_homeologs
-from .homeology_map import MIN_TARGETS, compute_homeology_map, partner_pairs, reference_hap
+from .homeology_map import (DEFAULT_MAP_MAX_COUNT, MIN_TARGETS, compute_homeology_map, partner_pairs,
+                             reference_hap)
 from .residual import HOMEOLOG_FRAC, MIN_NULL_RUN, RESIDUAL_RATIO
 from .homeologs import DEFAULT_MIN_EFFECT, run as run_homeolog_detection
 from .rediploidization import (
@@ -262,10 +263,10 @@ def add_rediploidization_args(p):
 
 
 def add_map_count_arg(p):
-    p.add_argument("--map-max-count", type=int, default=0,
+    p.add_argument("--map-max-count", type=int, default=DEFAULT_MAP_MAX_COUNT,
                    help="homeology map: leave out k-mers occurring more than this many times in a "
-                   "chromosome (e.g. 3), so repeat families shared across a progenitor genome do "
-                   "not hide arm-level partners (default 0 = keep all k-mers)")
+                   "chromosome, so repeat families shared across a progenitor genome do not hide "
+                   f"arm-level partners (default {DEFAULT_MAP_MAX_COUNT}; 0 = keep all k-mers)")
 
 
 def resolve_tools(args):
@@ -390,7 +391,7 @@ def cmd_windowed_homeologs(args):
         compute_homeology_map(seq_tsv, args.outdir, samtools_bin, fastk_bin, logex_bin, histex_bin,
                               args.window, step, args.threads, args.min_segment_bp,
                               reuse=getattr(args, "reuse_map_windows", False),
-                              max_count=getattr(args, "map_max_count", 0))
+                              max_count=getattr(args, "map_max_count", DEFAULT_MAP_MAX_COUNT))
         if getattr(args, "map_only", False):
             return
     whole = set(pairs)

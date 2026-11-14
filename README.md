@@ -181,8 +181,8 @@ Opt-in stages (moderate-to-expensive; flags on `all`, or run individually):
   then sliding-window divergence between the pairs `homeologs` and the map found.
   These tracks feed the residual-tetrasomy and homeologous-exchange readings of
   `rediploidization`. The map's cost grows with the square of the chromosome count
-  (about 2 h on 8 threads for 40 chromosomes of ~100 Mb). `--map-max-count 3` leaves
-  repeat k-mers out of the map (off by default; see OUTPUTS.md).
+  (about 2 h on 8 threads for 40 chromosomes of ~100 Mb). The map leaves out k-mers
+  occurring more than 3 times in a chromosome (`--map-max-count`, 0 = keep all; see OUTPUTS.md).
 - `--with-te-markers` — the subgenome-specific repeat test (`te-subgenomes`): do the
   same repeat k-mers mark one group of copies across chromosome numbers, beyond a
   shuffle null? It gives the summary's TE answer and a painting of each copy, and works
