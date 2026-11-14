@@ -340,7 +340,11 @@ shared repeat. Runs made before it existed can add it with
 leaves out k-mers occurring more than N times in a chromosome, for genomes
 where a repeat family spread through one progenitor makes that progenitor's
 other chromosomes every window's runner-up and hides arm-level partners --
-the simulated `segmental_shared_te` scenario; off by default). Whole-chromosome
+the simulated `segmental_shared_te` scenario; off by default). With the cap, a
+window where fewer than 10% of k-mer positions are countable (a satellite or TE
+array) is left out of the map rather than scored: such an array on two
+chromosomes would otherwise read as a near-identical, LORe-like partner
+(llColAutu1 chr29 x chr43). Whole-chromosome
 pairs miss homeology that runs per arm or per block: after an old duplication
 fusions and fissions reshuffle the karyotype, and a chromosome's arms can have
 different homeologs (masu and Arctic charr pass only 5–6 whole-chromosome

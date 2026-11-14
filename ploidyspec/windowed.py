@@ -125,12 +125,32 @@ def window_counts(bins, windows, bin_size):
     return out
 
 
+# with a repeat cap, a window keeps a score only when at least this share of its
+# k-mer positions is rare enough in its own chromosome to count; below it the
+# window is a satellite or TE array and is left out (uninformative)
+MIN_CAPPED_KMER_FRAC = 0.1
+
+
+def window_informative(valid, win_start, win_end, max_count):
+    """False for a window left with too few countable k-mer positions after the
+    repeat cap: its shared count (rare in the *other* chromosome) and its valid
+    count (rare in its own) then describe different k-mers, and an array
+    present on both reads as containment ~1 against every chromosome carrying
+    it. Without a cap every window with any valid positions is informative."""
+    if valid <= 0:
+        return False
+    if not max_count:
+        return True
+    return valid >= MIN_CAPPED_KMER_FRAC * (win_end - win_start + 1)
+
+
 def containment_distance(shared, total, k):
     """Mash-style containment distance -ln(c)/k; 1.0 when nothing is shared."""
     if total <= 0:
         return None, None
     # <= 1 by construction, except with a repeat cap (max_count), where shared and
-    # valid positions come from two separate profiles and can disagree slightly
+    # valid positions come from two separate profiles; window_informative drops
+    # the windows where they disagree badly, small residual excess is clipped
     c = min(shared / total, 1.0)
     return c, (-math.log(c) / k if c > 0 else 1.0)
 
@@ -218,6 +238,8 @@ def compute_windowed_groups(
             valid = window_counts(bins[(a["unit_id"], a["unit_id"])], windows, bin_size)
             shared = window_counts(bins[(a["unit_id"], b["unit_id"])], windows, bin_size)
             for (s, e), n, m in zip(windows, valid, shared):
+                if not window_informative(n, s, e, max_count):
+                    continue
                 c, d = containment_distance(m, n, k)
                 if c is None:
                     continue
