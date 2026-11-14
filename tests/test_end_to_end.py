@@ -151,6 +151,8 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(summary["allotetraploid"]["n_resolved_lineages"], str(2 * N_CHROM))
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "panel", "supplementary",
                                                     "te_markers_panel.tsv")))
+        te = {r["species"]: r for r in read_tsv(os.path.join(self.tmp, "panel", "te_subgenomes_panel.tsv"))}
+        self.assertEqual(te["allotetraploid"]["call"], "subgenome_specific_repeats")
         redip = {r["species"]: r for r in
                  read_tsv(os.path.join(self.tmp, "panel", "rediploidization_panel.tsv"))}
         self.assertEqual(redip["rediploidized"]["n_distinct_fusions"], "2")
@@ -182,6 +184,22 @@ class TestEndToEnd(unittest.TestCase):
         rows = {r["question"]: r for r in read_tsv(self.out("residual_tetrasomy", "summary.tsv"))}
         self.assertTrue(rows["rediploidization"]["answer"].startswith("Partly"))
         self.assertTrue(rows["origin_like_structure"]["answer"].startswith("Auto-like origin"))
+
+    def te_call(self, scenario):
+        rows = read_tsv(self.out(scenario, "te_subgenomes", "summary.tsv"))
+        return next(r for r in rows if r["chosen"] == "yes")
+
+    def test_te_subgenomes_find_allo_subgenomes(self):
+        # each progenitor's own TE family on all its chromosomes
+        r = self.te_call("allotetraploid")
+        self.assertEqual(r["call"], "subgenome_specific_repeats", r)
+        self.assertTrue(os.path.exists(self.out("allotetraploid", "te_subgenomes", "painting.png")))
+        summary = {row["question"]: row for row in read_tsv(self.out("allotetraploid", "summary.tsv"))}
+        self.assertIn("Subgenome-specific repeats", summary["te_markers"]["answer"])
+
+    def test_te_subgenomes_none_without_subgenomes(self):
+        for scenario in ("diploid", "autotetraploid"):
+            self.assertNotEqual(self.te_call(scenario)["call"], "subgenome_specific_repeats", scenario)
 
     def test_structure_outputs(self):
         for scenario in SCENARIOS:

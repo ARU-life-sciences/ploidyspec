@@ -28,7 +28,7 @@ Scenarios:
   pairs (i, i+n); the rediploidization stage pools them and should read the
   four copies as interchangeable (tetrasomic_like).
 - allotetraploid: two progenitor genomes diverged from a common ancestor, each
-  with its own TE burst, numbered as separate chromosomes (1..n from A,
+  with its own TE burst (one family across all its chromosomes), numbered as separate chromosomes (1..n from A,
   n+1..2n from B) in 2 haplotypes -- the usual layout of a curated
   allopolyploid assembly. Homeolog pairs (i, i+n) are the expected finding,
   and pooling each pair should read as two separate lineages
@@ -138,9 +138,11 @@ class Simulator:
             chroms.append(s)
         return chroms
 
-    def burst(self, seq):
-        """Lineage-specific TE burst: a new family, private to this lineage."""
-        return self.insert_copies(seq, self.te_family(), self.p["te_copies"])
+    def burst(self, seq, family=None):
+        """Lineage-specific TE burst: `family` (a new one when None) at high copy
+        number. A progenitor genome passes one family for all its chromosomes, as
+        a TE expanding in it spreads genome-wide (what te-subgenomes looks for)."""
+        return self.insert_copies(seq, self.te_family() if family is None else family, self.p["te_copies"])
 
     def haplotypes(self, chroms, n_hap):
         return [[self.mutate(c, self.p["het"]) for c in chroms] for _ in range(n_hap)]
@@ -213,7 +215,8 @@ def build_scenario(name, seed, params):
         ancestor = sim.genome(n, ancestral)
         progenitors = []
         for _ in range(2):
-            chroms = [sim.burst(sim.mutate(c, p["allo_div"])) for c in ancestor]
+            fam = sim.te_family()
+            chroms = [sim.burst(sim.mutate(c, p["allo_div"]), fam) for c in ancestor]
             progenitors.append(chroms)
         genome = progenitors[0] + progenitors[1]
         for i, chroms in enumerate(sim.haplotypes(genome, 2), 1):
@@ -261,8 +264,9 @@ def build_scenario(name, seed, params):
             # chr1's and chr2's tails kept pairing with their homeologs: no
             # divergence and no lineage-private TE burst there (exchange would
             # share insertions)
-            chroms = [np.concatenate([sim.burst(sim.mutate(c[:cut], p["allo_div"])), c[cut:]]) if i < 2
-                      else sim.burst(sim.mutate(c, p["allo_div"])) for i, c in enumerate(ancestor)]
+            fam = sim.te_family()
+            chroms = [np.concatenate([sim.burst(sim.mutate(c[:cut], p["allo_div"]), fam), c[cut:]]) if i < 2
+                      else sim.burst(sim.mutate(c, p["allo_div"]), fam) for i, c in enumerate(ancestor)]
             progenitors.append(chroms)
         unit = sim.random_seq(p["satellite_unit"])
         sat_len = int(p["satellite_frac"] * p["chrom_len"])
@@ -275,7 +279,8 @@ def build_scenario(name, seed, params):
             truth.append(dict(chrom=f"chr{c:02d}", copy_state=state, fusion="", homeolog=f"chr{partner:02d}"))
     elif name == "allotriploid_one_file":
         ancestor = sim.genome(n, ancestral)
-        a, b = ([sim.burst(sim.mutate(c, p["allo_div"])) for c in ancestor] for _ in range(2))
+        a, b = ([sim.burst(sim.mutate(c, p["allo_div"]), fam) for c in ancestor]
+                for fam in (sim.te_family(), sim.te_family()))
         a1, a2 = sim.haplotypes(a, 2)
         haps["HAP1"] = ([placed("HAP1", c, s) for c, s in enumerate(a1, 1)]
                         + [placed("HAP1", c + n, s) for c, s in enumerate(b, 1)])
@@ -284,6 +289,9 @@ def build_scenario(name, seed, params):
                  for c in range(1, n + 1)]
     elif name == "segmental_homeology":
         ancestor = sim.genome(4, ancestral)
+        # private family per chromosome here: a family shared across a progenitor makes
+        # its other chromosomes the second-best match in every window and pulls the
+        # homeology map's z below its cut (chr01's arm-level partners go unseen)
         P, Q = ([sim.burst(sim.mutate(c, p["allo_div"])) for c in ancestor] for _ in range(2))
         genome = [np.concatenate([P[0], P[1]]), Q[0], Q[1], P[2], Q[2], P[3], Q[3]]
         h1, h2 = sim.haplotypes(genome, 2)
