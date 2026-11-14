@@ -37,9 +37,10 @@ PROFILE_BYTES_PER_BP = 14
 # Profex -z prints "  <start> -   <end> (<count>)" runs, zeros omitted. This awk
 # program sums run lengths into fixed bins of `g` k-mer positions, so the
 # per-position profile (one line per run, ~10M lines for a 50 Mb chromosome)
-# never reaches Python.
+# never reaches Python. With m > 0, runs whose k-mers occur more than m times in
+# the table are skipped (repeat k-mers left out).
 _BIN_AWK = r"""
-$2 == "-" && $3 ~ /^[0-9]+$/ {
+$2 == "-" && $3 ~ /^[0-9]+$/ && (m == 0 || substr($4, 2) + 0 <= m) {
     s = $1; e = $3
     while (s <= e) {
         b = int(s / g); be = (b + 1) * g - 1; t = (e < be) ? e : be
@@ -89,17 +90,18 @@ def find_profex(fastk_bin):
     return found
 
 
-def profile_bins(fastk_bin, profex_bin, k, fasta, table_prefix, tmp_dir, name, bin_size):
+def profile_bins(fastk_bin, profex_bin, k, fasta, table_prefix, tmp_dir, name, bin_size, max_count=0):
     """
     {bin: number of k-mer positions of `fasta` whose k-mer is present in the
     table}, bins of `bin_size` positions along the sequence. Uses FastK's
     profile mode against another sequence's table (-p:table), so it needs no
-    alignment and no shared coordinates.
+    alignment and no shared coordinates. max_count > 0: count a position only
+    when its k-mer occurs at most max_count times in the table.
     """
     root = os.path.join(tmp_dir, name)
     run([fastk_bin, f"-k{k}", "-T1", f"-p:{table_prefix}", f"-N{root}", f"-P{tmp_dir}", fasta])
     profex = subprocess.Popen([profex_bin, "-z", root, "1"], stdout=subprocess.PIPE)
-    out = subprocess.run(["awk", "-v", f"g={bin_size}", _BIN_AWK], stdin=profex.stdout,
+    out = subprocess.run(["awk", "-v", f"g={bin_size}", "-v", f"m={int(max_count)}", _BIN_AWK], stdin=profex.stdout,
                          capture_output=True, text=True, check=True).stdout
     profex.stdout.close()
     if profex.wait() != 0:
@@ -127,7 +129,9 @@ def containment_distance(shared, total, k):
     """Mash-style containment distance -ln(c)/k; 1.0 when nothing is shared."""
     if total <= 0:
         return None, None
-    c = shared / total
+    # <= 1 by construction, except with a repeat cap (max_count), where shared and
+    # valid positions come from two separate profiles and can disagree slightly
+    c = min(shared / total, 1.0)
     return c, (-math.log(c) / k if c > 0 else 1.0)
 
 
@@ -148,6 +152,7 @@ def compute_windowed_groups(
     only_cross_chrom=False,
     species_outdir=None,
     plots=True,
+    max_count=0,
 ):
     """
     Core windowed-comparison loop. For each label -> group of units, every unit
@@ -191,7 +196,8 @@ def compute_windowed_groups(
             tmp = os.path.join(tmp_root, f"{a['unit_id']}__{b['unit_id']}")
             os.makedirs(tmp, exist_ok=True)
             bins = profile_bins(fastk_bin, profex_bin, k, chrom_fasta_path(species_outdir, a["unit_id"]),
-                                ktab_prefix_path(species_outdir, b["unit_id"], k), tmp, "p", bin_size)
+                                ktab_prefix_path(species_outdir, b["unit_id"], k), tmp, "p", bin_size,
+                                max_count)
             shutil.rmtree(tmp, ignore_errors=True)
             return a["unit_id"], b["unit_id"], bins
 

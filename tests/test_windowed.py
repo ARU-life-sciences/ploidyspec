@@ -1,10 +1,11 @@
 import os
+import subprocess
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ploidyspec.windowed import _pair_matrix
+from ploidyspec.windowed import _BIN_AWK, _pair_matrix, containment_distance
 
 
 def _row(chrom_a, chrom_b, hap_a, hap_b, win_start, win_end, dist):
@@ -59,6 +60,29 @@ class TestPairMatrix(unittest.TestCase):
         row_labels, windows, mat = _pair_matrix(rows)
         self.assertEqual(len(row_labels), 2)
         self.assertNotEqual(row_labels[0], row_labels[1])
+
+
+
+def bin_profile(text, g, m):
+    out = subprocess.run(["awk", "-v", f"g={g}", "-v", f"m={m}", _BIN_AWK], input=text,
+                         capture_output=True, text=True, check=True).stdout
+    return {int(b): int(n) for b, n in (l.split("\t") for l in out.splitlines())}
+
+
+class TestRepeatCap(unittest.TestCase):
+    # Profex -z runs: positions 0-9 single-copy, 10-19 at 5 copies, 20-24 at 2 copies
+    PROFILE = "      0 -      9 (1)\n     10 -     19 (5)\n     20 -     24 (2)\n"
+
+    def test_no_cap_counts_every_position(self):
+        self.assertEqual(bin_profile(self.PROFILE, 10, 0), {0: 10, 1: 10, 2: 5})
+
+    def test_cap_leaves_out_repeat_runs(self):
+        self.assertEqual(bin_profile(self.PROFILE, 10, 3), {0: 10, 2: 5})
+        self.assertEqual(bin_profile(self.PROFILE, 10, 1), {0: 10})
+
+    def test_containment_is_clipped_at_one(self):
+        c, d = containment_distance(12, 10, 21)
+        self.assertEqual((c, d), (1.0, 0.0))
 
 
 if __name__ == "__main__":

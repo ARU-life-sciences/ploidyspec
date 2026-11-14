@@ -28,6 +28,7 @@ RUN_ARGS = ["--k", "15,23", "--min-len", "400000", "--window", "100000",
             "--min-segment-bp", "200000", "--residual-min-run", "3",
             "--with-te-markers", "--with-windowed-homeologs",
             "--threads", "4"]
+MAP_MAX_COUNT = 3  # segmental_shared_te: the homeology map rerun with repeat k-mers left out
 
 
 def read_tsv(path):
@@ -44,6 +45,12 @@ class TestEndToEnd(unittest.TestCase):
         for name in SCENARIOS:
             main(["all", "--manifest", os.path.join(cls.tmp, name, "manifest.tsv"),
                   "--outdir", os.path.join(cls.tmp, "results", name)] + RUN_ARGS)
+        # segmental_shared_te: keep the default map, then redo it without repeat k-mers
+        shared = os.path.join(cls.tmp, "results", "segmental_shared_te")
+        shutil.copy(os.path.join(shared, "homeologs", "homeology_map_summary.tsv"),
+                    os.path.join(shared, "homeologs", "homeology_map_summary.all_kmers.tsv"))
+        main(["windowed-homeologs", "--outdir", shared, "--map-only", "--window", "100000",
+              "--min-segment-bp", "200000", "--threads", "4", "--map-max-count", str(MAP_MAX_COUNT)])
         build_panel(os.path.join(cls.tmp, "results"), os.path.join(cls.tmp, "panel"))
 
     @classmethod
@@ -87,6 +94,18 @@ class TestEndToEnd(unittest.TestCase):
         for scenario in ("diploid", "autotetraploid"):
             blocks = read_tsv(self.out(scenario, "homeologs", "homeolog_blocks.tsv"))
             self.assertEqual(blocks, [], scenario)
+
+    def test_homeology_map_sees_through_shared_progenitor_repeats(self):
+        d = self.out("segmental_shared_te", "homeologs")
+        every = {r["metric"]: r["value"] for r in read_tsv(os.path.join(d, "homeology_map_summary.all_kmers.tsv"))}
+        capped = {r["metric"]: r["value"] for r in read_tsv(os.path.join(d, "homeology_map_summary.tsv"))}
+        # the scenario bites: one TE family per progenitor makes the progenitor's other
+        # chromosomes every window's runner-up, and chr01's arm-level partners are lost
+        self.assertNotIn("chr01:chr02+chr03", every["multi_partner_list"])
+        # leaving out repeat k-mers recovers them, and every whole-chromosome pair
+        self.assertIn("chr01:chr02+chr03", capped["multi_partner_list"])
+        self.assertEqual(set(capped["partner_pairs"].split(";")),
+                         {"chr01xchr02", "chr01xchr03", "chr04xchr05", "chr06xchr07"})
 
     def test_homeologous_exchange_found_in_one_copy(self):
         rows = {r["chrom"]: r for r in

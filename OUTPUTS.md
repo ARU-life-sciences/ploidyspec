@@ -336,7 +336,11 @@ shared repeat. Runs made before it existed can add it with
 ### Homeology map — segmental homeology genome-wide
 
 `windowed-homeologs` first maps homeology along every chromosome (skip with
-`--no-homeology-map`; `--map-only` computes just the map). Whole-chromosome
+`--no-homeology-map`; `--map-only` computes just the map; `--map-max-count N`
+leaves out k-mers occurring more than N times in a chromosome, for genomes
+where a repeat family spread through one progenitor makes that progenitor's
+other chromosomes every window's runner-up and hides arm-level partners --
+the simulated `segmental_shared_te` scenario; off by default). Whole-chromosome
 pairs miss homeology that runs per arm or per block: after an old duplication
 fusions and fissions reshuffle the karyotype, and a chromosome's arms can have
 different homeologs (masu and Arctic charr pass only 5–6 whole-chromosome
