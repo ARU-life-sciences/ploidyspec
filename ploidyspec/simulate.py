@@ -62,6 +62,12 @@ Scenarios:
   chr4 carries Q.c sequence over its first `exchange_frac` (a homeologous
   exchange). Expected: the homeology map finds chr1's arms on chr2 and chr3
   (chr1 has two partners), and the exchange is read on chr4 from HAP1 only.
+  Each chromosome's TE burst is its own family.
+- segmental_shared_te: segmental_homeology, but P and Q each carry one TE
+  family across all their chromosomes (a burst spread through a progenitor
+  genome). The progenitor's other chromosomes then share the family's
+  k-mers with every window, so the homeology map must still find chr1's two
+  partners (it does with repeat k-mers left out, the --map-max-count default).
 - mislabelled: the autotetraploid, but HAP4's file numbers its chromosomes in a
   shifted order (its chr1 is really chr2, ...) and HAP3's file swaps chr5 and
   chr6 -- the ddLepDrab1 and ddHesMatr1 assembly-labelling problems. The
@@ -77,7 +83,8 @@ import numpy as np
 from .common import log
 
 SCENARIOS = ("diploid", "autotetraploid", "autotetraploid_2hap", "allotetraploid", "rediploidized",
-             "mislabelled", "residual_tetrasomy", "allotriploid_one_file", "segmental_homeology")
+             "mislabelled", "residual_tetrasomy", "allotriploid_one_file", "segmental_homeology",
+             "segmental_shared_te")
 COMPLEMENT = np.array([3, 2, 1, 0], dtype=np.uint8)  # A<->T, C<->G in 0..3 coding
 LETTERS = np.frombuffer(b"ACGT", dtype=np.uint8)
 
@@ -287,12 +294,17 @@ def build_scenario(name, seed, params):
         haps["HAP2"] = [placed("HAP2", c, s) for c, s in enumerate(a2, 1)]
         truth = [dict(chrom=f"chr{c:02d}", copy_state="one_divergent_copy", fusion="", homeolog="")
                  for c in range(1, n + 1)]
-    elif name == "segmental_homeology":
+    elif name in ("segmental_homeology", "segmental_shared_te"):
         ancestor = sim.genome(4, ancestral)
-        # private family per chromosome here: a family shared across a progenitor makes
-        # its other chromosomes the second-best match in every window and pulls the
-        # homeology map's z below its cut (chr01's arm-level partners go unseen)
-        P, Q = ([sim.burst(sim.mutate(c, p["allo_div"])) for c in ancestor] for _ in range(2))
+        if name == "segmental_homeology":
+            # a private family per chromosome
+            P, Q = ([sim.burst(sim.mutate(c, p["allo_div"])) for c in ancestor] for _ in range(2))
+        else:
+            # one family across each progenitor, as a TE expanding in it spreads genome-wide:
+            # the progenitor's other chromosomes share it, so they become every window's
+            # second-best match unless repeat k-mers are left out (homeology-map --map-max-count)
+            P, Q = ([sim.burst(sim.mutate(c, p["allo_div"]), fam) for c in ancestor]
+                    for fam in (sim.te_family(), sim.te_family()))
         genome = [np.concatenate([P[0], P[1]]), Q[0], Q[1], P[2], Q[2], P[3], Q[3]]
         h1, h2 = sim.haplotypes(genome, 2)
         cut = int(p["exchange_frac"] * len(h1[3]))

@@ -89,6 +89,10 @@ WINDOWS_TSV = "windowed_homeology_map.tsv"  # raw per-window rows (gitignored)
 MAP_TSV = "homeology_map.tsv"
 BLOCKS_TSV = "homeolog_blocks.tsv"
 SUMMARY_TSV = "homeology_map_summary.tsv"
+# leave out k-mers occurring more than this many times in a chromosome (0 = keep all):
+# repeat families shared across a progenitor genome otherwise hide arm-level partners
+# (OncMaso1 duplicated 0.17 -> 0.36, lpTriAest6 reciprocal blocks 2/53 -> 182/219)
+DEFAULT_MAP_MAX_COUNT = 3
 
 MAP_FIELDS = ["anchor", "chrom", "win_start", "win_end", "best", "best_dist", "second", "second_dist",
               "median_dist", "z", "homeolog_like"]
@@ -105,12 +109,15 @@ def reference_hap(units):
 
 
 def compute_homeology_map(seq_tsv, outdir, samtools_bin, fastk_bin, logex_bin, histex_bin,
-                          window, step, threads, min_segment_bp, k=MAP_K, reuse=False):
+                          window, step, threads, min_segment_bp, k=MAP_K, reuse=False, max_count=DEFAULT_MAP_MAX_COUNT):
     """All-vs-all windowed comparison within one haplotype, then blocks.
     reuse: analyse an existing raw window table instead of recomputing it, when
     it covers exactly the current haplotype's chromosomes (only the analysis
-    changed). Returns the summary dict, or None when there are too few
-    chromosomes."""
+    changed). max_count > 0: leave out k-mers occurring more than this many
+    times in a chromosome (repeat families shared across a progenitor genome
+    otherwise make its other chromosomes every window's runner-up and hide
+    arm-level partners). Returns the summary dict, or None when there are too
+    few chromosomes."""
     from .windowed import compute_windowed_groups
 
     units = load_sequences(seq_tsv)
@@ -126,11 +133,11 @@ def compute_homeology_map(seq_tsv, outdir, samtools_bin, fastk_bin, logex_bin, h
             return analyse_map(outdir, min_segment_bp)
         log(f"homeology map: {WINDOWS_TSV} does not match the current chromosomes -- recomputing")
     log(f"homeology map: {len(group)} chromosomes of {ref}, each window against every other "
-        f"chromosome (k={k})")
+        f"chromosome (k={k}{f', k-mers occurring > {max_count}x left out' if max_count else ''})")
     compute_windowed_groups({"map": group}, homeologs_dir(outdir), samtools_bin, fastk_bin,
                             logex_bin, histex_bin, k, window, step, threads, overview_title="",
                             all_tsv_name=WINDOWS_TSV, overview_png_name="", only_cross_chrom=True,
-                            species_outdir=outdir, plots=False)
+                            species_outdir=outdir, plots=False, max_count=max_count)
     return analyse_map(outdir, min_segment_bp)
 
 

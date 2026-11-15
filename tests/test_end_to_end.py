@@ -44,6 +44,15 @@ class TestEndToEnd(unittest.TestCase):
         for name in SCENARIOS:
             main(["all", "--manifest", os.path.join(cls.tmp, name, "manifest.tsv"),
                   "--outdir", os.path.join(cls.tmp, "results", name)] + RUN_ARGS)
+        # segmental_shared_te: the default (repeat-capped) map, against one with every k-mer kept
+        shared = os.path.join(cls.tmp, "results", "segmental_shared_te")
+        every = os.path.join(cls.tmp, "shared_te_all_kmers")
+        shutil.copytree(shared, every, symlinks=True)
+        main(["windowed-homeologs", "--outdir", every, "--map-only", "--window", "100000",
+              "--min-segment-bp", "200000", "--threads", "4", "--map-max-count", "0"])
+        shutil.copy(os.path.join(every, "homeologs", "homeology_map_summary.tsv"),
+                    os.path.join(shared, "homeologs", "homeology_map_summary.all_kmers.tsv"))
+        shutil.rmtree(every, ignore_errors=True)
         build_panel(os.path.join(cls.tmp, "results"), os.path.join(cls.tmp, "panel"))
 
     @classmethod
@@ -87,6 +96,18 @@ class TestEndToEnd(unittest.TestCase):
         for scenario in ("diploid", "autotetraploid"):
             blocks = read_tsv(self.out(scenario, "homeologs", "homeolog_blocks.tsv"))
             self.assertEqual(blocks, [], scenario)
+
+    def test_homeology_map_sees_through_shared_progenitor_repeats(self):
+        d = self.out("segmental_shared_te", "homeologs")
+        every = {r["metric"]: r["value"] for r in read_tsv(os.path.join(d, "homeology_map_summary.all_kmers.tsv"))}
+        capped = {r["metric"]: r["value"] for r in read_tsv(os.path.join(d, "homeology_map_summary.tsv"))}
+        # the scenario bites: one TE family per progenitor makes the progenitor's other
+        # chromosomes every window's runner-up, and chr01's arm-level partners are lost
+        self.assertNotIn("chr01:chr02+chr03", every["multi_partner_list"])
+        # leaving out repeat k-mers recovers them, and every whole-chromosome pair
+        self.assertIn("chr01:chr02+chr03", capped["multi_partner_list"])
+        self.assertEqual(set(capped["partner_pairs"].split(";")),
+                         {"chr01xchr02", "chr01xchr03", "chr04xchr05", "chr06xchr07"})
 
     def test_homeologous_exchange_found_in_one_copy(self):
         rows = {r["chrom"]: r for r in

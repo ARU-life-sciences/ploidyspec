@@ -336,7 +336,18 @@ shared repeat. Runs made before it existed can add it with
 ### Homeology map — segmental homeology genome-wide
 
 `windowed-homeologs` first maps homeology along every chromosome (skip with
-`--no-homeology-map`; `--map-only` computes just the map). Whole-chromosome
+`--no-homeology-map`; `--map-only` computes just the map). The map leaves out
+k-mers occurring more than 3 times in a chromosome (`--map-max-count N`; 0 keeps
+every k-mer): otherwise a repeat family spread through one progenitor makes that
+progenitor's other chromosomes every window's runner-up and hides arm-level
+partners -- the simulated `segmental_shared_te` scenario. On the panel the cap
+took OncMaso1's duplicated fraction from 0.17 to 0.38, llColAutu1's from 0.46 to
+0.79, and lpTriAest6 from 2 reciprocal blocks of 53 (176 Mb) to 182 of 219
+(976 Mb); repeats stay in for every other stage, where they are signal. With the cap, a
+window where fewer than 10% of k-mer positions are countable (a satellite or TE
+array) is left out of the map rather than scored: such an array on two
+chromosomes would otherwise read as a near-identical, LORe-like partner
+(llColAutu1 chr29 x chr43). Whole-chromosome
 pairs miss homeology that runs per arm or per block: after an old duplication
 fusions and fissions reshuffle the karyotype, and a chromosome's arms can have
 different homeologs (masu and Arctic charr pass only 5–6 whole-chromosome

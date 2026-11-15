@@ -56,7 +56,8 @@ from .manifest import CHROM_NAMING, DEFAULT_CHROM_REGEXES, DEFAULT_HAP_REGEX, pr
 from .kmer_tables import build_all, load_sequences
 from .whole_matrix import compute_matrix
 from .windowed import CONTROLS_TSV, compute_homeolog_controls, compute_windowed, compute_windowed_homeologs
-from .homeology_map import MIN_TARGETS, compute_homeology_map, partner_pairs, reference_hap
+from .homeology_map import (DEFAULT_MAP_MAX_COUNT, MIN_TARGETS, compute_homeology_map, partner_pairs,
+                             reference_hap)
 from .residual import HOMEOLOG_FRAC, MIN_NULL_RUN, RESIDUAL_RATIO
 from .homeologs import DEFAULT_MIN_EFFECT, run as run_homeolog_detection
 from .rediploidization import (
@@ -261,6 +262,13 @@ def add_rediploidization_args(p):
                    f"(default {DEFAULT_MIN_SEGMENT_BP})")
 
 
+def add_map_count_arg(p):
+    p.add_argument("--map-max-count", type=int, default=DEFAULT_MAP_MAX_COUNT,
+                   help="homeology map: leave out k-mers occurring more than this many times in a "
+                   "chromosome, so repeat families shared across a progenitor genome do not hide "
+                   f"arm-level partners (default {DEFAULT_MAP_MAX_COUNT}; 0 = keep all k-mers)")
+
+
 def resolve_tools(args):
     samtools_bin = find_tool(args.samtools, "samtools*", "samtools")
     fastk_bin = find_tool(args.fastk_dir, "FASTK*", "FastK")
@@ -382,7 +390,8 @@ def cmd_windowed_homeologs(args):
         # pairs for the windowed tracks (salmonid homeology runs per arm)
         compute_homeology_map(seq_tsv, args.outdir, samtools_bin, fastk_bin, logex_bin, histex_bin,
                               args.window, step, args.threads, args.min_segment_bp,
-                              reuse=getattr(args, "reuse_map_windows", False))
+                              reuse=getattr(args, "reuse_map_windows", False),
+                              max_count=getattr(args, "map_max_count", DEFAULT_MAP_MAX_COUNT))
         if getattr(args, "map_only", False):
             return
     whole = set(pairs)
@@ -680,6 +689,7 @@ def main(argv=None):
     add_marker_args(p_all)
     add_te_subgenome_args(p_all)
     add_rediploidization_args(p_all)
+    add_map_count_arg(p_all)
     p_all.add_argument(
         "--window", type=int, default=250_000, help="window size in bp (default 250000)"
     )
@@ -791,6 +801,7 @@ def main(argv=None):
     p_win_homeo.add_argument(
         "--map-only", action="store_true",
         help="only (re)compute the homeology map, not the pair tracks")
+    add_map_count_arg(p_win_homeo)
     p_win_homeo.add_argument("--min-segment-bp", type=int, default=DEFAULT_MIN_SEGMENT_BP,
                              help="shortest homeolog block (default %(default)s)")
     p_win_homeo.set_defaults(func=cmd_windowed_homeologs)
