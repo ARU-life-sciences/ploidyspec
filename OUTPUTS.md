@@ -764,6 +764,32 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
   untested reading. On the panel this removed 26 split calls in six species,
   all on short segments, and kept `SchCurv1` chr19 (0.89 vs null 0.07) and
   chr17 (0.24).
+- `split_segments_ibd`, `ibd_window_frac`, `dist_split_ibd`, `te_split_ibd`: the identity-by-
+  descent mask (`--ibd-ratio`, default 0.25; 0 = off). Recent IBD (selfing, a
+  bottleneck) leaves two copies near-identical over megabases; their within-group
+  distance goes to ~0 and cross/within soars with no divergence between the
+  groups -- `ddLepDrab1` chr09, where HAP1-HAP2 and HAP3-HAP4 tracts overlap,
+  read as a regional split (`partially_resolved`) and the split sat inside the
+  IBD. A window where a copy is closer than `--ibd-ratio` x the genome's
+  allelic level (median distance from each copy's window to its nearest other
+  copy) to a copy of its own group has that within distance floored at the
+  allelic level: the ratio then asks whether the other group is further than
+  ordinary alleles, which real lineages are even when each is internally
+  near-identical (`SchCurv1` chr19 keeps its whole-chromosome split).
+  `split_segments_ibd` lists the segments the unfloored track called that the
+  floor removes (reported, not counted); `ibd_window_frac` is the floored share
+  of windows, averaged over copies (IBD between two of four copies leaves the
+  median copy unfloored). `dist_split` is pulled up the same way, so
+  `dist_split_ibd` scales it by (floored / unfloored windowed cross-within ratio;
+  the two ratios agree within 0.97-1.23x where there is no IBD), capped by the
+  floored windowed ratio itself (windows only partly inside a tract are not
+  floored), and decides the distance-split evidence; the `resolved_lineages` bar
+  keeps `dist_split`, as that call also needs the floored split along most of the
+  chromosome. Copies identical by descent share their TE insertions too, so
+  `te_split_ibd` scales `te_split` by unfloored / floored within distance for the
+  TE split's grouping and decides the TE evidence. Both are blank, and the raw
+  values decide, on chromosomes with no floored window. IBD tracts must be at
+  least half `--min-segment-bp` long. Simulated in `autotetraploid_ibd`.
 - `copy_state`: the reading for this chromosome number:
   - `fusion_lineages`: fused in some haplotypes, not others, which splits the
     copies into a fused and an unfused lineage (the snow carp mechanism, Xie et al. 2026).
@@ -872,6 +898,15 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
   copy must be ≥ 3× the genome's allelic level away (switches between allelic
   haplotypes in an autopolyploid are ordinary recombination). Homeologous
   exchange or a phasing switch between copies.
+
+**`ibd_tracts.tsv`** (when the IBD mask is on): runs of windows where two copies
+of a chromosome are near-identical (below the IBD cut), along `unit_a`, one
+direction per pair, one-window gaps bridged, at least half `--min-segment-bp` long (1 Mb by default): `chrom`, `unit_a`,
+`unit_b`, `start`, `end`, `length`, `n_windows`, `median_distance`. Summary
+metrics: `ibd_cut`, `ibd_copy_frac` (share of all copies' windows with a
+near-identical other copy), `ibd_tracts`, `ibd_masked_split_chromosomes` and
+`_list` (chromosomes with a split segment the mask removed). On the panel
+`ddLepDrab1` reads 11% of windows IBD, `drRosCani1` 42%, `ddHesMatr1` 35%.
 
 **`residual_tetrasomy.tsv`**: one row per copy of a paired chromosome. A
 window is *near-allelic* when its distance to the closest copy of the homeolog

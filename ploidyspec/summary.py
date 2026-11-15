@@ -225,6 +225,16 @@ def further_signals(g):
         said.append(f"lineage switches on {n_sw} chromosome(s) ({s.get('lineage_switch_list', '')}): a "
                     "copy that is one lineage's sequence along part of its length and another's along "
                     "the rest (homeologous exchange, or a phasing switch between copies)")
+    ibd_frac = _num(s.get("ibd_copy_frac"))
+    if ibd_frac is not None:
+        ev.append(f"identity by descent: {ibd_frac:.0%} of copy windows near-identical to another copy "
+                  f"({s.get('ibd_tracts', 0)} tracts >= 1 Mb)")
+        n_masked = int(s.get("ibd_masked_split_chromosomes") or 0)
+        if n_masked:
+            said.append(f"split segments on {n_masked} chromosome(s) "
+                        f"({s.get('ibd_masked_split_list', '').replace(';', ', ')}) lie in near-identical "
+                        "copy pairs and are not counted: recent identity by descent (selfing or a "
+                        "bottleneck), not divergence between lineages")
     n_ex = int(s.get("exchange_chromosomes") or 0)
     if n_ex:
         said.append(f"homeologous-exchange candidates on {n_ex} chromosome(s), stretches closer to "

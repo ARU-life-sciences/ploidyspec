@@ -69,7 +69,8 @@ class TestEndToEnd(unittest.TestCase):
 
     def test_states_match_truth(self):
         for scenario in ("diploid", "autotetraploid", "autotetraploid_2hap", "allotetraploid",
-                         "mislabelled", "residual_tetrasomy", "allotriploid_one_file"):
+                         "mislabelled", "residual_tetrasomy", "allotriploid_one_file",
+                         "autotetraploid_ibd"):
             self.assertEqual(self.states(scenario), self.expected_states(scenario), scenario)
 
     def test_second_set_in_one_file_becomes_a_third_copy(self):
@@ -160,6 +161,30 @@ class TestEndToEnd(unittest.TestCase):
     def residual(self, scenario):
         rows = read_tsv(self.out(scenario, "rediploidization", "rediploidization_by_chrom.tsv"))
         return {r["chrom"]: r for r in rows if r.get("residual_bp") not in ("", None)}
+
+    def test_ibd_tracts_found_where_simulated(self):
+        tracts = read_tsv(self.out("autotetraploid_ibd", "rediploidization", "ibd_tracts.tsv"))
+        pairs = {(t["chrom"], t["unit_a"].split("_")[0], t["unit_b"].split("_")[0]) for t in tracts}
+        for expected in (("chr01", "HAP1", "HAP2"), ("chr01", "HAP3", "HAP4"), ("chr02", "HAP1", "HAP2")):
+            self.assertIn(expected, pairs)
+        # no IBD simulated elsewhere: nothing on the other chromosomes
+        self.assertFalse({p for p in pairs if p[0] not in ("chr01", "chr02")})
+        for scenario in ("autotetraploid", "allotetraploid"):
+            path = self.out(scenario, "rediploidization", "ibd_tracts.tsv")
+            self.assertEqual(read_tsv(path) if os.path.exists(path) else [], [], scenario)
+
+    def test_without_the_ibd_mask_identity_by_descent_fakes_a_split(self):
+        out = self.out("autotetraploid_ibd")
+        rows = {r["chrom"]: r for r in read_tsv(os.path.join(out, "rediploidization", "rediploidization_by_chrom.tsv"))}
+        self.assertTrue(rows["chr01"]["split_segments_ibd"] or rows["chr01"]["dist_split_ibd"])
+        unmasked = os.path.join(self.tmp, "ibd_unmasked")
+        shutil.copytree(out, unmasked, symlinks=True)
+        main(["rediploidization", "--manifest", os.path.join(self.tmp, "autotetraploid_ibd", "manifest.tsv"),
+              "--outdir", unmasked, "--ibd-ratio", "0"] + RUN_ARGS[:10] + ["--threads", "4"])
+        states = {r["chrom"]: r["copy_state"] for r in
+                  read_tsv(os.path.join(unmasked, "rediploidization", "rediploidization_by_chrom.tsv"))}
+        self.assertNotEqual(states["chr01"], "tetrasomic_like")
+        shutil.rmtree(unmasked, ignore_errors=True)
 
     def test_residual_tetrasomy_found_where_simulated(self):
         res = self.residual("residual_tetrasomy")

@@ -78,6 +78,12 @@ DEFAULT_DIST_SPLIT = 1.25
 DEFAULT_TE_SPLIT = 2.0
 DEFAULT_WINDOW_SPLIT = 1.25
 DEFAULT_MIN_SEGMENT_BP = 2_000_000
+# identity by descent: a copy pair is near-identical in a window when its distance
+# is below this x the genome's allelic level (median distance from each copy's
+# window to its nearest other copy). 0 turns the IBD mask off.
+DEFAULT_IBD_RATIO = 0.25
+IBD_MIN_SEGMENT_FRAC = 0.5  # an IBD tract: near-identical windows over >= this x --min-segment-bp (1 Mb by default)
+MIN_ALLELIC_LEVEL = 1e-4  # below this the copies are near-identical genome-wide: no mask
 
 
 # --- fusion detection -------------------------------------------------------
@@ -369,12 +375,21 @@ def load_windowed(outdir):
     return out
 
 
-def window_split_track(windows, anchor, group_a):
+def window_split_track(windows, anchor, group_a, ibd=None, masked=None):
     """[(start, end, cross/within ratio)] along one anchor copy, for a fixed
     bipartition: mean distance from the anchor's window to the other group's
     copies over mean distance to its own group's other copies. Empty when the
     anchor has no other copy in its own group (the lone copy of a 1-vs-rest
-    split)."""
+    split).
+
+    ibd = (cut, level): in a window where the anchor is near-identical (< cut) to a
+    copy of its own group, the within-group distance is floored at the genome's
+    allelic level. Recent identity by descent drives the within distance towards
+    zero, so cross/within soars with no divergence between the groups
+    (ddLepDrab1 chr09: HAP3-HAP4 ~0.0001 over 5 Mb read as a regional split);
+    floored, the ratio asks whether the other group is further than ordinary
+    alleles, which real lineages are even when each is internally near-identical
+    (SchCurv1 chr19). Floored window starts are added to `masked`."""
     own = set(group_a) if anchor in group_a else None
     track = []
     for start in sorted(windows):
@@ -387,6 +402,10 @@ def window_split_track(windows, anchor, group_a):
         cross = [d for u, d in dists.items() if u not in own_group]
         if within and cross:
             w = statistics.mean(within)
+            if ibd and min(within) < ibd[0]:
+                if masked is not None:
+                    masked.add(start)
+                w = max(w, ibd[1])
             track.append((start, end, statistics.mean(cross) / w if w > 0 else float("inf")))
     return track
 
@@ -426,7 +445,18 @@ def load_te_split(outdir):
         }
 
 
-def copy_state(n_copies, balanced, dist_split, te_split, extent, thresholds):
+def load_te_groups(outdir):
+    """{chrom label: group_a units} of the TE-marker split (its own bipartition)."""
+    path = os.path.join(subgenomes_dir(outdir), "te_marker_fraction_by_lineage.tsv")
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return {r["chrom"]: r["group_a"].split(",") for r in csv.DictReader(f, delimiter="\t")
+                if r.get("split_ratio") and r.get("group_a")}
+
+
+def copy_state(n_copies, balanced, dist_split, te_split, extent, thresholds, dist_split_ibd=None,
+               te_split_ibd=None):
     """
     Within-chromosome-number state, from the three lineage readings.
     resolved_lineages: balanced split, strong whole-chromosome distance split, and
@@ -443,12 +473,17 @@ def copy_state(n_copies, balanced, dist_split, te_split, extent, thresholds):
       genome -- one of four copies carrying a divergent block somewhere
       (drLytSali1, tetrasomic by classical genetics, had 12/15 chromosomes
       called one_divergent_copy on regional segments alone).
+    dist_split_ibd: dist_split with recent identity by descent taken out
+    (ibd_corrected_split); when given, it decides the distance-split evidence.
+    te_split_ibd: likewise for the TE split (ibd_corrected_te_split).
     """
     if n_copies < 3:
         return "not_assessable"
+    evidence = dist_split if dist_split_ibd is None else dist_split_ibd
     support = [
-        dist_split is not None and dist_split >= thresholds["dist_split"],
-        te_split is not None and te_split >= thresholds["te_split"],
+        evidence is not None and evidence >= thresholds["dist_split"],
+        (te_split if te_split_ibd is None else te_split_ibd) is not None
+        and (te_split if te_split_ibd is None else te_split_ibd) >= thresholds["te_split"],
         extent in ("whole", "regional"),
     ]
     if not balanced:
@@ -504,27 +539,45 @@ def pooled_state(balanced, dist_split, thresholds):
 WINDOW_NULL_QUANTILE = 0.95
 
 
-def windowed_reading(windows_by_anchor, group_a, thresholds):
+def windowed_reading(windows_by_anchor, group_a, thresholds, ibd=None):
     """The windowed split for one grouping of a chromosome's copies, read along
     every copy that has another copy in its own group. Returns the median copy's
-    (covered fraction, split-window fraction, anchor, segments), with the
-    split-window fraction as the median over copies, or None if no copy has a
-    track."""
+    (covered fraction, split-window fraction, anchor, segments, IBD segments,
+    IBD window fraction), with the split-window fraction as the median over
+    copies, or None if no copy has a track. IBD segments are the split segments
+    the unfloored track would have called that lie mostly (>= half their
+    windows) in IBD-floored windows and are mostly not split once floored --
+    reported, not counted. The IBD window fraction is the mean over copies:
+    IBD between two of four copies leaves the median copy unfloored."""
     reads = []
+    t, min_bp = thresholds["window_split"], thresholds["min_segment_bp"]
     for anchor, windows in sorted(windows_by_anchor.items()):
-        track = window_split_track(windows, anchor, group_a)
+        masked = set()
+        track = window_split_track(windows, anchor, group_a, ibd, masked)
         if not track:
             continue
-        n_split = sum(1 for _, _, r in track if r >= thresholds["window_split"])
-        segs = split_segments(track, thresholds["window_split"], thresholds["min_segment_bp"])
+        n_split = sum(1 for _, _, r in track if r >= t)
+        segs = split_segments(track, t, min_bp)
         span = track[-1][1] - track[0][0] + 1
         covered = sum(e - s + 1 for s, e in segs) / span
-        reads.append((covered, n_split / len(track), anchor, segs))
+        ibd_segs = []
+        if masked:
+            # split without the floor, mostly in floored windows, and mostly not
+            # split with it: the segments IBD made
+            split_now = {w for w, _, r in track if r >= t}
+            starts = [w for w, _, _ in track]
+            for s, e in split_segments(window_split_track(windows, anchor, group_a), t, min_bp):
+                inside = [w for w in starts if s <= w <= e]
+                if (inside and sum(w in masked for w in inside) >= len(inside) / 2
+                        and sum(w in split_now for w in inside) < len(inside) / 2):
+                    ibd_segs.append((s, e))
+        reads.append((covered, n_split / len(track), anchor, segs, ibd_segs, len(masked) / len(track)))
     if not reads:
         return None
     # the median anchor: a real lineage split is seen from every copy
-    covered, _, anchor, segs = sorted(reads)[(len(reads) - 1) // 2]
-    return covered, statistics.median(r[1] for r in reads), anchor, segs
+    covered, _, anchor, segs, ibd_segs, _ = sorted(reads, key=lambda r: r[:3])[(len(reads) - 1) // 2]
+    return (covered, statistics.median(r[1] for r in reads), anchor, segs, ibd_segs,
+            statistics.mean(r[5] for r in reads))
 
 
 def crossing_groupings(ids, group_a):
@@ -645,7 +698,124 @@ def quantile(values, q):
     return v[int(q * (len(v) - 1))] if v else 0.0
 
 
-def chromosome_lineages(units, dist, windowed, te_split, thresholds):
+def allelic_level(windowed):
+    """The genome's allelic level: median over every copy's windows of the
+    distance to its nearest other copy of the same chromosome number."""
+    near = [min(d.values()) for by_anchor in windowed.values() for wins in by_anchor.values()
+            for _, d in wins.values() if d]
+    return statistics.median(near) if near else None
+
+
+def ibd_cut_for(windowed, ratio):
+    """(cut, allelic level): the distance below which a copy pair counts as
+    identical by descent, and the level IBD windows are floored at -- or None
+    (mask off: ratio 0, no windowed tracks, or copies near-identical genome-wide)."""
+    level = allelic_level(windowed) if ratio else None
+    if level is None or level < MIN_ALLELIC_LEVEL:
+        return None
+    return ratio * level, level
+
+
+def ibd_window_sums(windows_by_anchor, group_a, ibd):
+    """(cross, floored within, unfloored within) summed over every anchor's
+    windows for one grouping: the inputs of the IBD corrections."""
+    cross_sum = within_sum = raw_sum = 0.0
+    for anchor, windows in windows_by_anchor.items():
+        own = set(group_a) if anchor in group_a else None
+        for start in windows:
+            dists = windows[start][1]
+            own_group = own if own is not None else set(dists) - set(group_a)
+            within = [d for u, d in dists.items() if u in own_group and u != anchor]
+            cross = [d for u, d in dists.items() if u not in own_group]
+            if not (within and cross):
+                continue
+            w = statistics.mean(within)
+            raw_sum += w
+            if min(within) < ibd[0]:
+                w = max(w, ibd[1])
+            cross_sum += statistics.mean(cross)
+            within_sum += w
+    return cross_sum, within_sum, raw_sum
+
+
+def ibd_corrected_te_split(te_split, windows_by_anchor, group_a, ibd):
+    """The TE-marker split_ratio (cross / within TE-marker fraction) with IBD taken
+    out: copies identical by descent share their TE insertions too, so the within
+    fraction drops with the within distance (simulated autotetraploid_ibd chr01:
+    split_ratio 2.06 with no lineage split). Scaled by unfloored / floored within
+    distance for the TE split's own grouping; never raised, unchanged where no
+    window is floored."""
+    _, within_sum, raw_sum = ibd_window_sums(windows_by_anchor, group_a, ibd)
+    if within_sum <= 0 or raw_sum <= 0 or raw_sum >= within_sum:
+        return te_split
+    return te_split * raw_sum / within_sum
+
+
+def ibd_corrected_split(ratio, windows_by_anchor, group_a, ibd):
+    """The whole-chromosome k-mer dist_split with the IBD inflation taken out:
+    ratio x (windowed cross/within with the IBD floor) / (the same without it),
+    the windows summed over every anchor. The k-mer ratio is pulled up the way
+    the windows are (a pair near-identical over a third of ddLepDrab1 chr09
+    reads 1.49 against 1.05 floored), and the windowed ratio tracks it where
+    there is no IBD (median 1.00, 0.97-1.23 over 17 panel chromosomes). Never
+    raised. Used as distance-split *evidence*; the resolved_lineages bar keeps
+    the k-mer ratio, as lineages internally near-identical (drRosCani1, ~40% of
+    windows floored) are still lineages -- that call also needs the floored
+    windowed split along most of the chromosome, which IBD cannot make.
+
+    Capped by the floored windowed ratio itself (pooled cross / floored within):
+    windows only partly inside a tract sit between the cut and the allelic level
+    and are not floored, and on short chromosomes they are a large share
+    (simulated autotetraploid_ibd chr01: scaled 1.33, floored windowed 1.13).
+    Unchanged where no window is floored."""
+    cross_sum, within_sum, raw_sum = ibd_window_sums(windows_by_anchor, group_a, ibd)
+    if within_sum <= 0 or raw_sum <= 0 or raw_sum >= within_sum:
+        return ratio
+    return min(ratio * raw_sum / within_sum, cross_sum / within_sum)
+
+
+IBD_FIELDS = ["chrom", "unit_a", "unit_b", "start", "end", "length", "n_windows", "median_distance"]
+
+
+def ibd_tracts(windowed, cut, min_bp, max_gap=1):
+    """Runs of windows where two copies of a chromosome are near-identical (< cut),
+    along unit_a, one direction per pair (unit_a < unit_b), bridging gaps of up to
+    max_gap windows, kept if >= min_bp."""
+    out = []
+    if not cut:
+        return out
+    for label, by_anchor in sorted(windowed.items()):
+        for a, wins in sorted(by_anchor.items()):
+            others = sorted({u for _, d in wins.values() for u in d if u > a})
+            for b in others:
+                run, gap = [], 0
+                for start in sorted(wins) + [None]:
+                    d = wins[start][1].get(b) if start is not None else None
+                    if d is not None and d < cut:
+                        run.append((start, wins[start][0], d))
+                        gap = 0
+                        continue
+                    if run and start is not None and gap < max_gap:
+                        gap += 1
+                        continue
+                    if run and run[-1][1] - run[0][0] + 1 >= min_bp:
+                        out.append(dict(chrom=label, unit_a=a, unit_b=b, start=run[0][0], end=run[-1][1],
+                                        length=run[-1][1] - run[0][0] + 1, n_windows=len(run),
+                                        median_distance=f"{statistics.median(x[2] for x in run):.5f}"))
+                    run, gap = [], 0
+    return out
+
+
+def ibd_copy_frac(windowed, cut):
+    """Share of all copies' windows that have a near-identical other copy."""
+    if not cut:
+        return None
+    flags = [min(d.values()) < cut for by_anchor in windowed.values() for wins in by_anchor.values()
+             for _, d in wins.values() if d]
+    return sum(flags) / len(flags) if flags else None
+
+
+def chromosome_lineages(units, dist, windowed, te_split, thresholds, ibd=None, te_groups=None):
     """
     Per chromosome number: the distance split of its copies, the TE split, and
     where along the chromosome the split holds.
@@ -669,23 +839,31 @@ def chromosome_lineages(units, dist, windowed, te_split, thresholds):
         row = dict(n_copies=len(ids), group_a="", group_b="", dist_split=None,
                    te_split=te_split.get(label), window_split_frac=None,
                    extent="", extent_raw="", segments="", balanced=False,
-                   covered=None, own_null=None)
+                   covered=None, own_null=None, ibd_segments="", ibd_window_frac=None,
+                   dist_split_ibd=None, te_split_ibd=None)
         split = split_lineages(ids, dist)
         if split:
             ga, gb, balanced, ratio = split
             row.update(group_a=",".join(ga), group_b=",".join(gb), balanced=balanced,
                        dist_split=ratio)
-            reading = windowed_reading(windowed.get(label, {}), ga, thresholds)
+            reading = windowed_reading(windowed.get(label, {}), ga, thresholds, ibd)
             if reading:
-                covered, frac, anchor, segs = reading
-                alts = [windowed_reading(windowed.get(label, {}), g, thresholds)
+                covered, frac, anchor, segs, ibd_segs, ibd_frac = reading
+                alts = [windowed_reading(windowed.get(label, {}), g, thresholds, ibd)
                         for g in crossing_groupings(ids, ga)]
                 alts = [a[0] for a in alts if a]
                 null.extend(alts)
                 row.update(window_split_frac=frac, covered=covered, own_null=max(alts, default=0.0),
                            extent_raw="whole" if covered >= 0.5 else ("regional" if segs else "none"))
-                row["segments"] = ";".join(
-                    f"{anchor.split('_')[0]}:{s / 1e6:.1f}-{e / 1e6:.1f}Mb" for s, e in segs)
+                fmt = lambda ss: ";".join(f"{anchor.split('_')[0]}:{s / 1e6:.1f}-{e / 1e6:.1f}Mb" for s, e in ss)
+                row["segments"] = fmt(segs)
+                row["ibd_segments"] = fmt(ibd_segs)
+                row["ibd_window_frac"] = ibd_frac if ibd else None
+                if ibd and ibd_frac and ratio is not None:
+                    row["dist_split_ibd"] = ibd_corrected_split(ratio, windowed.get(label, {}), ga, ibd)
+                    if row["te_split"] is not None:
+                        row["te_split_ibd"] = ibd_corrected_te_split(
+                            row["te_split"], windowed.get(label, {}), (te_groups or {}).get(label, ga), ibd)
         rows[chrom] = row
     q = quantile(null, WINDOW_NULL_QUANTILE)
     for row in rows.values():
@@ -821,7 +999,15 @@ def compute_rediploidization(outdir, k_values, min_len, thresholds, tools_fn, th
 
     log("rediploidization: lineage structure per chromosome")
     windowed = load_windowed(outdir)
-    lineages = chromosome_lineages(units, dist, windowed, load_te_split(outdir), thresholds)
+    ibd = ibd_cut_for(windowed, thresholds.get("ibd_ratio", DEFAULT_IBD_RATIO))
+    ibd_cut = ibd[0] if ibd else None
+    ibd_min_bp = int(IBD_MIN_SEGMENT_FRAC * thresholds["min_segment_bp"])
+    tracts = ibd_tracts(windowed, ibd_cut, ibd_min_bp)
+    if ibd:
+        log(f"rediploidization: IBD below {ibd_cut:.5f} (k-mer distance; allelic level {ibd[1]:.5f}); "
+            f"{len(tracts)} near-identical copy tract(s) >= {ibd_min_bp / 1e6:g} Mb")
+    lineages = chromosome_lineages(units, dist, windowed, load_te_split(outdir), thresholds, ibd,
+                                   load_te_groups(outdir))
     switches = lineage_switches(units, dist, windowed, thresholds["min_segment_bp"])
     if switches:
         log(f"rediploidization: lineage switches along {len(switches)} chromosome(s)")
@@ -862,7 +1048,8 @@ def compute_rediploidization(outdir, k_values, min_len, thresholds, tools_fn, th
             state, basis = "fusion_lineages", "fusion"
         elif lin["n_copies"] >= 3:
             state, basis = copy_state(lin["n_copies"], lin["balanced"], lin["dist_split"],
-                                      lin["te_split"], lin["extent"], thresholds), "copies"
+                                      lin["te_split"], lin["extent"], thresholds,
+                                      lin.get("dist_split_ibd"), lin.get("te_split_ibd")), "copies"
         else:
             if ancient_state == "paired" and partner[0] in ids_by_chrom:
                 mate, pool_basis = partner[0], "homeolog_pool"
@@ -894,13 +1081,17 @@ def compute_rediploidization(outdir, k_values, min_len, thresholds, tools_fn, th
                 group_a=lin["group_a"],
                 group_b=lin["group_b"],
                 dist_split=_fmt(lin["dist_split"]),
+                dist_split_ibd=_fmt(lin.get("dist_split_ibd")),
                 te_split=_fmt(lin["te_split"]),
+                te_split_ibd=_fmt(lin.get("te_split_ibd")),
                 window_split_frac=_fmt(lin["window_split_frac"]),
                 split_extent=lin["extent"],
                 split_extent_raw=lin.get("extent_raw", ""),
                 window_covered=_fmt(lin.get("covered")),
                 window_null_q95=_fmt(lin.get("window_null")),
                 split_segments=lin["segments"],
+                split_segments_ibd=lin.get("ibd_segments", ""),
+                ibd_window_frac=_fmt(lin.get("ibd_window_frac"), 3),
                 copy_state=state,
                 state_basis=basis,
                 pooled_with=pooled_with,
@@ -937,7 +1128,11 @@ def compute_rediploidization(outdir, k_values, min_len, thresholds, tools_fn, th
     write_tsv(os.path.join(rdir, "rediploidization_by_chrom.tsv"), rows, list(rows[0]) if rows else [])
     if residual_rows:
         write_tsv(os.path.join(rdir, "residual_tetrasomy.tsv"), residual_rows, RESIDUAL_FIELDS)
-    summary = summarize(rows, fusions, partition_z, residual_null, read_map_summary(outdir))
+    if ibd_cut:
+        write_tsv(os.path.join(rdir, "ibd_tracts.tsv"), tracts, IBD_FIELDS)
+    ibd_info = None if not ibd else dict(cut=ibd_cut, copy_frac=ibd_copy_frac(windowed, ibd_cut),
+                                         n_tracts=len(tracts))
+    summary = summarize(rows, fusions, partition_z, residual_null, read_map_summary(outdir), ibd_info)
     write_tsv(os.path.join(rdir, "rediploidization_summary.tsv"), summary, ["metric", "value"])
     log(f"wrote fusions.tsv, rediploidization_by_chrom.tsv, rediploidization_summary.tsv in {rdir}")
     return rows, fusions, summary
@@ -957,7 +1152,7 @@ def load_block_partners(outdir):
             for c, d in bp.items()}
 
 
-def summarize(rows, fusions, partition_z=None, residual_null=None, homeology=None):
+def summarize(rows, fusions, partition_z=None, residual_null=None, homeology=None, ibd=None):
     n = len(rows)
     out = [dict(metric="n_chromosome_numbers", value=n)]
     for basis in ("copies", "homeolog_pool", "partition_pool", "fusion", "none"):
@@ -1004,6 +1199,14 @@ def summarize(rows, fusions, partition_z=None, residual_null=None, homeology=Non
                 dict(metric="exchange_bp", value=sum(r["exchange_bp"] for r in ex)),
                 dict(metric="exchange_list", value=";".join(
                     f"{r['chrom']}({r['exchange_support']})" for r in ex))]
+    if ibd:
+        masked = [r for r in rows if r.get("split_segments_ibd")]
+        out += [dict(metric="ibd_cut", value=f"{ibd['cut']:.5f}"),
+                dict(metric="ibd_copy_frac",
+                     value="" if ibd["copy_frac"] is None else f"{ibd['copy_frac']:.3f}"),
+                dict(metric="ibd_tracts", value=ibd["n_tracts"]),
+                dict(metric="ibd_masked_split_chromosomes", value=len(masked)),
+                dict(metric="ibd_masked_split_list", value=";".join(r["chrom"] for r in masked))]
     sw = [r for r in rows if r.get("lineage_switches")]
     out += [dict(metric="lineage_switch_chromosomes", value=len(sw)),
             dict(metric="lineage_switch_list", value=";".join(r["chrom"] for r in sw))]
