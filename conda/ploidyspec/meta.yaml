@@ -1,6 +1,6 @@
 {% set name = "ploidyspec" %}
-{% set version = "0.1.1" %}
-{% set sha256 = "0e9cad832bdf37971fe1e28233a70a261a27bbf1fcc62e64be876a8c0ad2ff89" %}
+{% set version = "0.2.0" %}
+{% set sha256 = "TODO-after-v0.2.0-tag-is-pushed" %}  {# curl -sL https://github.com/ARU-life-sciences/ploidyspec/archive/refs/tags/v0.2.0.tar.gz | sha256sum #}
 {% set python_min = "3.9" %}
 
 package:
