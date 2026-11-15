@@ -70,6 +70,7 @@ from .rediploidization import (
     DEFAULT_SIBLING_EXCESS,
     DEFAULT_TE_SPLIT,
     DEFAULT_WINDOW_SPLIT,
+    DEFAULT_IBD_RATIO,
     compute_rediploidization,
 )
 from .report import generate_report
@@ -247,6 +248,11 @@ def add_rediploidization_args(p):
     p.add_argument("--window-split", type=float, default=DEFAULT_WINDOW_SPLIT,
                    help="per-window cross/within distance ratio counted as a split window "
                    f"(default {DEFAULT_WINDOW_SPLIT})")
+    p.add_argument("--ibd-ratio", type=float, default=DEFAULT_IBD_RATIO,
+                   help="identity-by-descent mask: a window where a copy is closer than this x the "
+                   "genome's allelic level to a copy of its own group is not counted as split, since "
+                   "recent IBD (e.g. selfing) zeroes the within-group distance and fakes a regional "
+                   f"split; tracts go to ibd_tracts.tsv (default {DEFAULT_IBD_RATIO}; 0 = off)")
     p.add_argument("--residual-ratio", type=float, default=RESIDUAL_RATIO,
                    help="a homeolog window is near-allelic (residual tetrasomy) when its distance "
                    "to the closest partner copy is below this many times the copy's typical "
@@ -513,6 +519,7 @@ def cmd_rediploidization(args):
         dist_split=args.dist_split,
         te_split=args.te_split,
         window_split=args.window_split,
+        ibd_ratio=getattr(args, "ibd_ratio", DEFAULT_IBD_RATIO),
         min_segment_bp=args.min_segment_bp,
         residual_ratio=args.residual_ratio,
         residual_homeolog_frac=args.residual_homeolog_frac,

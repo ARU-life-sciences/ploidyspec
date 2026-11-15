@@ -12,6 +12,10 @@ from ploidyspec.rediploidization import (
     crossing_groupings,
     copy_state,
     fusion_row,
+    ibd_corrected_split,
+    ibd_corrected_te_split,
+    ibd_cut_for,
+    ibd_tracts,
     lineage_divergence,
     lineage_switches,
     load_partition_pairs,
@@ -341,3 +345,168 @@ class TestLineageSwitches(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+IBD_COPIES = ["A", "B", "C", "D"]
+
+
+class TestIBDMask(unittest.TestCase):
+    """Recent identity by descent (two copies near-identical over a stretch, e.g.
+    after selfing) zeroes the within-group distance, so cross/within soars with no
+    divergence between the groups: the ddLepDrab1 chr09 regional split."""
+
+    COPIES = IBD_COPIES
+    UNITS = [dict(unit_id=u, chrom=1) for u in IBD_COPIES]
+    # whole-chromosome: the IBD pairs come out a little closer, so the
+    # bipartition is A,B | C,D
+    DIST = {(a, b): (0.008 if {a, b} in ({"A", "B"}, {"C", "D"}) else 0.01)
+            for a in IBD_COPIES for b in IBD_COPIES if a != b}
+
+    IBD = (0.0025, 0.01)  # (cut, allelic level)
+
+    def windows(self, d_close, n=40, close=(0, 12), d_cross=0.01):
+        """A-B and C-D at d_close over windows close[0]..close[1]-1 (as in
+        ddLepDrab1 chr09, where HAP1-HAP2 and HAP3-HAP4 IBD tracts overlap),
+        every other pair d_cross (default 0.01, the ordinary allelic level)."""
+        out = {a: {} for a in self.COPIES}
+        for i in range(n):
+            for a in self.COPIES:
+                d = {}
+                for b in self.COPIES:
+                    if b == a:
+                        continue
+                    pair_close = {a, b} in ({"A", "B"}, {"C", "D"}) and close[0] <= i < close[1]
+                    within = {a, b} in ({"A", "B"}, {"C", "D"})
+                    d[b] = d_close if pair_close else (0.01 if within else d_cross)
+                out[a][i * 250_000 + 1] = ((i + 1) * 250_000, d)
+        return {"chr01": out}
+
+    def lineages(self, windowed, ibd, dist=None):
+        return chromosome_lineages(self.UNITS, dist or self.DIST, windowed, {}, THRESHOLDS, ibd)[1]
+
+    def test_track_floors_near_identical_own_group_window(self):
+        masked = set()
+        windows = {1: (250_000, {"B": 0.0001, "C": 0.01, "D": 0.01})}
+        (_, _, ratio), = window_split_track(windows, "A", ["A", "B"], self.IBD, masked)
+        self.assertAlmostEqual(ratio, 1.0)  # the other group is at the allelic level
+        self.assertEqual(masked, {1})
+        (_, _, ratio), = window_split_track(windows, "A", ["A", "B"])
+        self.assertGreater(ratio, 50)
+
+    def test_ibd_tract_fakes_a_regional_split_without_the_mask(self):
+        row = self.lineages(self.windows(0.0001), None)
+        self.assertEqual(row["extent_raw"], "regional")
+        self.assertEqual(row["ibd_segments"], "")
+
+    def test_mask_removes_the_ibd_split_and_reports_it(self):
+        row = self.lineages(self.windows(0.0001), self.IBD)
+        self.assertEqual(row["extent_raw"], "none")
+        self.assertEqual(row["segments"], "")
+        self.assertTrue(row["ibd_segments"])
+        self.assertGreater(row["ibd_window_frac"], 0.2)
+
+    def test_mask_keeps_a_divergence_split(self):
+        # A-B and C-D at 0.002: lineages closer than background but well above
+        # the IBD cut -- a real 2:2 split must survive the mask
+        row = self.lineages(self.windows(0.002), (0.0005, 0.01))
+        self.assertEqual(row["extent_raw"], "regional")
+        self.assertEqual(row["ibd_segments"], "")
+
+    def test_internally_identical_lineages_stay_split(self):
+        # each lineage near-identical within (0.0001) along the whole chromosome,
+        # the two lineages 0.05 apart -- 5x the allelic level (SchCurv1 chr19)
+        w = self.windows(0.0001, close=(0, 40), d_cross=0.05)
+        dist = {(a, b): (0.001 if {a, b} in ({"A", "B"}, {"C", "D"}) else 0.05)
+                for a in IBD_COPIES for b in IBD_COPIES if a != b}
+        row = self.lineages(w, self.IBD, dist)
+        self.assertEqual(row["extent_raw"], "whole")
+        self.assertEqual(row["ibd_segments"], "")
+        self.assertGreater(row["dist_split"], 2.5)  # the resolved bar reads the k-mer ratio
+        self.assertEqual(copy_state(4, True, row["dist_split"], None, row["extent_raw"], THRESHOLDS,
+                                    row["dist_split_ibd"]), "resolved_lineages")
+
+    def test_ibd_inflated_whole_chromosome_split_is_scaled_down(self):
+        # the IBD pairs read 0.008 vs 0.01 whole-chromosome (dist_split 1.25);
+        # floored, the windows show no excess, so the k-mer ratio is scaled down
+        row = self.lineages(self.windows(0.0001), self.IBD)
+        self.assertAlmostEqual(row["dist_split"], 1.25)
+        self.assertLess(row["dist_split_ibd"], 1.25)
+        # no line of evidence left: tetrasomic_like, not candidate
+        self.assertEqual(copy_state(4, True, row["dist_split"], None, row["extent"] or "none", THRESHOLDS,
+                                    row["dist_split_ibd"]), "tetrasomic_like")
+
+    def test_ibd_between_two_of_four_copies_is_still_corrected(self):
+        # only A-B near-identical (over half the chromosome): C and D, half the
+        # copies, have no floored window, so the median copy reads no IBD; the
+        # fraction is the mean over copies and the split is still corrected
+        out = self.windows(0.01)["chr01"]
+        for i in range(20):
+            out["A"][i * 250_000 + 1][1]["B"] = out["B"][i * 250_000 + 1][1]["A"] = 0.0001
+        dist = dict(self.DIST)
+        dist[("A", "B")] = dist[("B", "A")] = 0.005
+        dist[("C", "D")] = dist[("D", "C")] = 0.01
+        row = self.lineages({"chr01": out}, self.IBD, dist)
+        self.assertAlmostEqual(row["ibd_window_frac"], 0.25)
+        self.assertGreater(row["dist_split"], 1.25)
+        self.assertLess(row["dist_split_ibd"], 1.25)
+
+    def test_correction_capped_by_the_floored_windowed_ratio(self):
+        # tract edges: windows half inside a tract (0.005) sit between the cut and
+        # the allelic level and are not floored. Per copy over 10 windows: cross
+        # 10 x 0.01 = 0.1, raw within 2 x 0.01 + 2 x 0.005 + 6 x 0.0001 = 0.0306,
+        # floored within 0.09. A k-mer ratio overstating the windows (5.0 against
+        # cross/raw 3.27) scales to 5.0 x 0.0306 / 0.09 = 1.70, a fake split; the
+        # floored windowed ratio 0.1 / 0.09 = 1.11 caps it
+        w = {a: {} for a in self.COPIES}
+        for i in range(10):
+            for a in self.COPIES:
+                w[a][i * 250_000 + 1] = ((i + 1) * 250_000, {
+                    b: ((0.0001 if 2 <= i < 8 else 0.005 if i in (1, 8) else 0.01)
+                        if {a, b} in ({"A", "B"}, {"C", "D"}) else 0.01)
+                    for b in self.COPIES if b != a})
+        self.assertAlmostEqual(ibd_corrected_split(5.0, w, ["A", "B"], self.IBD), 0.1 / 0.09)
+        self.assertAlmostEqual(ibd_corrected_split(3.0, w, ["A", "B"], self.IBD), 3.0 * 0.0306 / 0.09)
+        # no window floored: the k-mer ratio is returned as it is
+        self.assertEqual(ibd_corrected_split(1.4, self.windows(0.01)["chr01"], ["A", "B"], self.IBD), 1.4)
+
+    def test_ibd_inflated_te_split_is_scaled_down(self):
+        # IBD copies share their TE insertions: a TE split_ratio of 2.2 with A-B and
+        # C-D near-identical over 12 of 40 windows is scaled by unfloored / floored
+        # within distance, (28 x 0.01 + 12 x 0.0001) / 0.4 per copy
+        w = self.windows(0.0001)["chr01"]
+        got = ibd_corrected_te_split(2.2, w, ["A", "B"], self.IBD)
+        self.assertAlmostEqual(got, 2.2 * (28 * 0.01 + 12 * 0.0001) / 0.4)
+        self.assertLess(got, THRESHOLDS["te_split"])
+        self.assertEqual(ibd_corrected_te_split(2.2, self.windows(0.01)["chr01"], ["A", "B"], self.IBD), 2.2)
+        row = chromosome_lineages(self.UNITS, self.DIST, {"chr01": w}, {"chr01": 2.2}, THRESHOLDS, self.IBD,
+                                  {"chr01": ["A", "B"]})[1]
+        self.assertAlmostEqual(row["te_split_ibd"], got)
+        # the TE line no longer counts: tetrasomic_like, not candidate
+        self.assertEqual(copy_state(4, True, 1.0, 2.2, "none", THRESHOLDS), "candidate")
+        self.assertEqual(copy_state(4, True, 1.0, 2.2, "none", THRESHOLDS, None, got), "tetrasomic_like")
+
+    def test_cut_is_relative_to_the_allelic_level(self):
+        w = self.windows(0.0001)
+        cut, level = ibd_cut_for(w, 0.25)
+        self.assertAlmostEqual(cut, 0.0025)
+        self.assertAlmostEqual(level, 0.01)
+        self.assertIsNone(ibd_cut_for(w, 0))
+        flat = {"chr01": {"A": {1: (250_000, {"B": 0.0})}, "B": {1: (250_000, {"A": 0.0})}}}
+        self.assertIsNone(ibd_cut_for(flat, 0.25))  # copies identical genome-wide: no mask
+
+    def test_tracts_bridge_one_window_and_drop_short_runs(self):
+        wins = {}
+        pattern = "....IIIIIIII.IIII......II...."  # I = near-identical A-B window
+        for i, c in enumerate(pattern):
+            wins[i * 250_000 + 1] = ((i + 1) * 250_000, {"B": 0.0001 if c == "I" else 0.01})
+        tracts = ibd_tracts({"chr01": {"A": wins}}, 0.0025, 1_000_000)
+        self.assertEqual([(t["start"], t["end"]) for t in tracts], [(1_000_001, 4_250_000)])
+        self.assertEqual(tracts[0]["n_windows"], 12)
+
+    def test_summary_reports_masked_chromosomes(self):
+        rows = [dict(chrom="chr01", copy_state="tetrasomic_like", ancient_state="unpaired",
+                     outlier_hap="", split_segments_ibd="HAP3:1.0-6.0Mb", distance_ratio="")]
+        out = {r["metric"]: r["value"] for r in summarize(
+            rows, [], ibd=dict(cut=0.0025, copy_frac=0.08, n_tracts=3))}
+        self.assertEqual(out["ibd_masked_split_list"], "chr01")
+        self.assertEqual(out["ibd_tracts"], 3)

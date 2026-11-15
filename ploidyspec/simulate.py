@@ -68,6 +68,11 @@ Scenarios:
   genome). The progenitor's other chromosomes then share the family's
   k-mers with every window, so the homeology map must still find chr1's two
   partners (it does with repeat k-mers left out, the --map-max-count default).
+- autotetraploid_ibd: the autotetraploid with recent identity by descent --
+  HAP2 copies HAP1 over most of chr1 and HAP4 copies HAP3 over an overlapping
+  stretch (the ddLepDrab1 chr09 pattern), HAP2 copies HAP1 over half of chr2.
+  Near-identical pairs make within-pair distance ~0 and fake a lineage split;
+  expected: every chromosome tetrasomic_like, the tracts in ibd_tracts.tsv.
 - mislabelled: the autotetraploid, but HAP4's file numbers its chromosomes in a
   shifted order (its chr1 is really chr2, ...) and HAP3's file swaps chr5 and
   chr6 -- the ddLepDrab1 and ddHesMatr1 assembly-labelling problems. The
@@ -84,7 +89,7 @@ from .common import log
 
 SCENARIOS = ("diploid", "autotetraploid", "autotetraploid_2hap", "allotetraploid", "rediploidized",
              "mislabelled", "residual_tetrasomy", "allotriploid_one_file", "segmental_homeology",
-             "segmental_shared_te")
+             "segmental_shared_te", "autotetraploid_ibd")
 COMPLEMENT = np.array([3, 2, 1, 0], dtype=np.uint8)  # A<->T, C<->G in 0..3 coding
 LETTERS = np.frombuffer(b"ACGT", dtype=np.uint8)
 
@@ -103,6 +108,7 @@ DEFAULTS = dict(
     satellite_frac=0.3,  # residual_tetrasomy: shared satellite array at every chromosome start
     satellite_unit=2000,
     exchange_frac=0.5,  # segmental_homeology: share of HAP1 chr4 replaced by its homeolog
+    ibd_div=0.00004,  # autotetraploid_ibd: residual divergence inside an IBD tract (het / 50)
 )
 
 
@@ -314,6 +320,26 @@ def build_scenario(name, seed, params):
         partners = {1: "chr02,chr03", 2: "chr01", 3: "chr01", 4: "chr05", 5: "chr04", 6: "chr07", 7: "chr06"}
         truth = [dict(chrom=f"chr{c:02d}", copy_state="", fusion="", homeolog=partners[c])
                  for c in range(1, 8)]
+    elif name == "autotetraploid_ibd":
+        # recent identity by descent in a polysomic autotetraploid (selfing or a
+        # bottleneck): on chr1 HAP2 copies HAP1 over 5-80% and HAP4 copies HAP3 over
+        # 25-95%, overlapping like the ddLepDrab1 chr09 tracts; on chr2 only HAP2
+        # copies HAP1 (40-90%). No lineages anywhere: every chromosome tetrasomic_like.
+        genome = sim.genome(n, ancestral)
+        copies = sim.haplotypes(genome, 4)
+
+        def copy_tract(src, dst, chrom, lo, hi):
+            a, b = int(lo * len(copies[src][chrom])), int(hi * len(copies[src][chrom]))
+            seg = sim.mutate(copies[src][chrom][a:b], p["ibd_div"])
+            copies[dst][chrom] = np.concatenate([copies[dst][chrom][:a], seg, copies[dst][chrom][b:]])
+
+        copy_tract(0, 1, 0, 0.05, 0.80)
+        copy_tract(2, 3, 0, 0.25, 0.95)
+        copy_tract(0, 1, 1, 0.40, 0.90)
+        for i, chroms in enumerate(copies, 1):
+            haps[f"HAP{i}"] = [placed(f"HAP{i}", c, s) for c, s in enumerate(chroms, 1)]
+        truth = [dict(chrom=f"chr{c:02d}", copy_state="tetrasomic_like", fusion="", homeolog="")
+                 for c in range(1, n + 1)]
     elif name == "mislabelled":
         genome = sim.genome(n, ancestral)
         for i, chroms in enumerate(sim.haplotypes(genome, 4), 1):

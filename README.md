@@ -167,7 +167,9 @@ Cheap stages, always run by `all`:
    containment), lineage structure along each chromosome, and a per-chromosome
    rediploidization state (`fusion_lineages`, `partially_resolved`,
    `tetrasomic_like`, ...) alongside ancient pairing. Uses `te-markers` output
-   if present.
+   if present. Copies near-identical by recent descent (selfing, bottlenecks) are
+   masked so they do not read as lineage splits (`--ibd-ratio`; tracts in
+   `ibd_tracts.tsv`).
 8. **summary** — plain-language answers to the four questions (ploidy, auto- or
    allo-like structure, TE markers, rediploidization), each with a confidence and the
    evidence behind it (`summary.tsv`, `summary.md`; also at the top of the report).
