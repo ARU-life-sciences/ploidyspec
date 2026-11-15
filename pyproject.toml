@@ -20,3 +20,7 @@ packages = ["ploidyspec"]
 
 [tool.setuptools.dynamic]
 version = { attr = "ploidyspec.__version__" }
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120  # not enforced (E501 is off); for formatters

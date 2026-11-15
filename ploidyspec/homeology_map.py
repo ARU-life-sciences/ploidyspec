@@ -33,7 +33,7 @@ salmonid duplication is too old for most of the genome (closest/median 0.90,
 its least-diverged regions are mapped. An unmapped region is "no homeolog
 detected", not "no homeolog".
 
-Readings for rediploidization (rediploidization.py, summary.py):
+Readings for rediploidization (rediploidization.py, lineages.py, summary.py):
 Homeology is reciprocal: if a stretch of chr A is closest to chr B, a stretch
 of B is closest to A. Blocks without a block back (`reciprocal = no`) are kept
 in the table but not read: in daGleHede1 two short ones (0.007-0.014, a third

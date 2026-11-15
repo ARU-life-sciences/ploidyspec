@@ -72,7 +72,7 @@ class TestPairMatrix(unittest.TestCase):
 def bin_profile(text, g, m):
     out = subprocess.run(["awk", "-v", f"g={g}", "-v", f"m={m}", _BIN_AWK], input=text,
                          capture_output=True, text=True, check=True).stdout
-    return {int(b): int(n) for b, n in (l.split("\t") for l in out.splitlines())}
+    return {int(b): int(n) for b, n in (line.split("\t") for line in out.splitlines())}
 
 
 class TestRepeatCap(unittest.TestCase):
@@ -123,7 +123,8 @@ class TestSatelliteArrayUnderCap(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         rng = random.Random(7)
-        rand = lambda n: "".join(rng.choice("ACGT") for _ in range(n))
+        def rand(n):
+            return "".join(rng.choice("ACGT") for _ in range(n))
 
         def mutate(seq, rate):
             s = list(seq)

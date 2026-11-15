@@ -49,7 +49,7 @@ def _read(path):
     if not os.path.exists(path):
         return None
     with open(path) as f:
-        return list(csv.DictReader((l for l in f if not l.startswith("#")), delimiter="\t"))
+        return list(csv.DictReader((line for line in f if not line.startswith("#")), delimiter="\t"))
 
 
 def _num(v):

@@ -6,28 +6,25 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ploidyspec.rediploidization import (
-    chromosome_lineages,
+from ploidyspec.fusions import (
     containment_components,
-    crossing_groupings,
-    copy_state,
     fusion_row,
-    ibd_corrected_split,
-    ibd_corrected_te_split,
-    ibd_cut_for,
-    ibd_tracts,
     lineage_divergence,
-    lineage_switches,
-    load_partition_pairs,
     long_copy_outliers,
-    reciprocal_matches,
-    sibling_excess,
-    pooled_state,
     robust_background,
+    sibling_excess,
+)
+from ploidyspec.ibd import ibd_corrected_split, ibd_corrected_te_split, ibd_cut_for, ibd_tracts
+from ploidyspec.lineages import (
+    chromosome_lineages,
+    copy_state,
+    crossing_groupings,
+    lineage_switches,
+    pooled_state,
     split_segments,
-    summarize,
     window_split_track,
 )
+from ploidyspec.rediploidization import load_partition_pairs, reciprocal_matches, summarize
 
 THRESHOLDS = dict(dist_split=1.25, te_split=2.0, window_split=1.25, min_segment_bp=2_000_000)
 

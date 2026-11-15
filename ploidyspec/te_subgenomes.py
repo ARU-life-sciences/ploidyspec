@@ -56,12 +56,13 @@ from multiprocessing import Pool
 
 import numpy as np
 
+from .common import log
+from .kmer_tables import ensure_chrom_fasta
+
 LUT = np.full(256, 4, np.uint8)
 for i, c in enumerate(b"ACGT"):
     LUT[c] = i
     LUT[c + 32] = i
-from .common import log
-from .kmer_tables import ensure_chrom_fasta
 
 SENTINEL = np.uint32(0xFFFFFFFF)
 DIRS = ("te_subgenomes", "te_subgenomes_blocks")
@@ -314,7 +315,8 @@ def distance_agreement(sets, units, sub, labels, D):
             continue
         d = (d + d.T) / 2
         dl = fcluster(linkage(squareform(d, checks=False), method="average"), ng, criterion="maxclust")
-        part = lambda lab: sorted(sorted(x for x, l in zip(ids, lab) if l == g) for g in set(lab))
+        def part(lab):
+            return sorted(sorted(x for x, lb in zip(ids, lab) if lb == g) for g in set(lab))
         out.append((si, part(te) == part(list(dl)), ";".join(",".join(g) for g in part(te)),
                     ";".join(",".join(g) for g in part(list(dl)))))
     return out
@@ -584,7 +586,7 @@ def plot_painting(outdir):
         ticks.append((y, f"{u}  ({home.get(u, '?')})"))
         y += 1
     ax.set_yticks([t for t, _ in ticks])
-    ax.set_yticklabels([l for _, l in ticks], fontsize=5)
+    ax.set_yticklabels([lab for _, lab in ticks], fontsize=5)
     ax.invert_yaxis()
     ax.set_xlabel("position (Mb)")
     call = (chosen_row(od) or {}).get("call", "")

@@ -565,7 +565,7 @@ def plot_overview_heatmap(outdir, rows_by_label, title, filename):
     ncols = min(4, len(labels))
     nrows_grid = math.ceil(len(labels) / ncols)
     max_pairs = max(
-        len(set(_pair_key_and_label(r)[0] for r in rows_by_label[l])) for l in labels
+        len(set(_pair_key_and_label(r)[0] for r in rows_by_label[lab])) for lab in labels
     )
     fig, axes = plt.subplots(
         nrows_grid,

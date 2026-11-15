@@ -52,7 +52,7 @@ from .common import (
     subgenomes_dir,
     windowed_dir,
 )
-from .manifest import CHROM_NAMING, DEFAULT_CHROM_REGEXES, DEFAULT_HAP_REGEX, prepare
+from .manifest import CHROM_NAMING, DEFAULT_HAP_REGEX, prepare
 from .kmer_tables import build_all, load_sequences
 from .whole_matrix import compute_matrix
 from .windowed import CONTROLS_TSV, compute_homeolog_controls, compute_windowed, compute_windowed_homeologs
@@ -60,19 +60,10 @@ from .homeology_map import (DEFAULT_MAP_MAX_COUNT, MIN_TARGETS, compute_homeolog
                              reference_hap)
 from .residual import HOMEOLOG_FRAC, MIN_NULL_RUN, RESIDUAL_RATIO
 from .homeologs import DEFAULT_MIN_EFFECT, run as run_homeolog_detection
-from .rediploidization import (
-    DEFAULT_CONTAINMENT_Z,
-    DEFAULT_DIST_SPLIT,
-    DEFAULT_LONG_RATIO,
-    DEFAULT_MIN_SEGMENT_BP,
-    DEFAULT_ORPHAN_MIN_FRAC,
-    DEFAULT_PARTITION_Z,
-    DEFAULT_SIBLING_EXCESS,
-    DEFAULT_TE_SPLIT,
-    DEFAULT_WINDOW_SPLIT,
-    DEFAULT_IBD_RATIO,
-    compute_rediploidization,
-)
+from .fusions import DEFAULT_CONTAINMENT_Z, DEFAULT_LONG_RATIO, DEFAULT_ORPHAN_MIN_FRAC, DEFAULT_SIBLING_EXCESS
+from .ibd import DEFAULT_IBD_RATIO
+from .lineages import DEFAULT_DIST_SPLIT, DEFAULT_MIN_SEGMENT_BP, DEFAULT_TE_SPLIT, DEFAULT_WINDOW_SPLIT
+from .rediploidization import DEFAULT_PARTITION_Z, compute_rediploidization
 from .report import generate_report
 from .summary import compute_summary
 from .simulate import DEFAULTS as SIM_DEFAULTS, SCENARIOS, simulate
@@ -299,7 +290,7 @@ def cmd_prepare(args):
         args.min_len,
         args.chrom_regex,
         args.hap_regex,
-        getattr(args, "chrom_naming", "detect"),
+        args.chrom_naming,
     )
 
 
@@ -387,7 +378,7 @@ def cmd_windowed_homeologs(args):
     step = args.step or args.window
     units = load_sequences(seq_tsv)
     ref = reference_hap(units)
-    run_map = (not getattr(args, "controls_only", False) and not getattr(args, "no_homeology_map", False)
+    run_map = (not args.controls_only and not args.no_homeology_map
                and sum(u["hap"] == ref for u in units) > MIN_TARGETS)
     if run_map or pairs:
         samtools_bin, fastk_bin, logex_bin, histex_bin, _ = resolve_tools(args)
@@ -396,9 +387,8 @@ def cmd_windowed_homeologs(args):
         # pairs for the windowed tracks (salmonid homeology runs per arm)
         compute_homeology_map(seq_tsv, args.outdir, samtools_bin, fastk_bin, logex_bin, histex_bin,
                               args.window, step, args.threads, args.min_segment_bp,
-                              reuse=getattr(args, "reuse_map_windows", False),
-                              max_count=getattr(args, "map_max_count", DEFAULT_MAP_MAX_COUNT))
-        if getattr(args, "map_only", False):
+                              reuse=args.reuse_map_windows, max_count=args.map_max_count)
+        if args.map_only:
             return
     whole = set(pairs)
     pairs = sorted(whole | {p for p in partner_pairs(args.outdir)
@@ -412,7 +402,7 @@ def cmd_windowed_homeologs(args):
     if len(pairs) > len(whole):
         log(f"windowed-homeologs: {len(whole)} whole-chromosome pair(s) + "
             f"{len(pairs) - len(whole)} pair(s) from homeolog blocks")
-    if getattr(args, "controls_only", False):
+    if args.controls_only:
         compute_homeolog_controls(seq_tsv, args.outdir, pairs, samtools_bin, fastk_bin, logex_bin,
                                   histex_bin, args.window_k, args.window, step, args.threads)
         log(f"wrote {CONTROLS_TSV} in {homeologs_dir(args.outdir)}")
@@ -519,13 +509,13 @@ def cmd_rediploidization(args):
         dist_split=args.dist_split,
         te_split=args.te_split,
         window_split=args.window_split,
-        ibd_ratio=getattr(args, "ibd_ratio", DEFAULT_IBD_RATIO),
+        ibd_ratio=args.ibd_ratio,
         min_segment_bp=args.min_segment_bp,
         residual_ratio=args.residual_ratio,
         residual_homeolog_frac=args.residual_homeolog_frac,
         residual_min_run=args.residual_min_run,
-        window=getattr(args, "window", 250_000),
-        window_k=getattr(args, "window_k", 15),
+        window=args.window,
+        window_k=args.window_k,
     )
 
     def tools():
@@ -618,6 +608,17 @@ def cmd_report(args):
     log(f"wrote {path}")
 
 
+# {stage: {dest: default}} from each subcommand's parser (build_parser), so a stage
+# run from `all` sees the same defaults as when run on its own
+STAGE_DEFAULTS = {}
+
+
+def stage_args(args, stage):
+    """args (an `all` namespace) completed with `stage`'s own defaults for the
+    flags `all` does not have."""
+    return argparse.Namespace(**{**STAGE_DEFAULTS.get(stage, {}), **vars(args)})
+
+
 def cmd_all(args):
     if args.full:
         args.with_windowed_homeologs = args.with_te_markers = True
@@ -627,7 +628,7 @@ def cmd_all(args):
     cmd_homeologs(args)
     cmd_windowed(args)
     if args.with_windowed_homeologs:
-        cmd_windowed_homeologs(args)
+        cmd_windowed_homeologs(stage_args(args, "windowed-homeologs"))
     cmd_structure(args)
     run_te_markers = args.with_te_markers or args.with_te_markers_windowed
     if run_te_markers:
@@ -636,15 +637,17 @@ def cmd_all(args):
         cmd_te_markers_windowed(args)
     if run_te_markers:
         cmd_subgenome_report(args)
-        cmd_te_subgenomes(args)
-    cmd_rediploidization(args)
+        cmd_te_subgenomes(stage_args(args, "te-subgenomes"))
+    cmd_rediploidization(stage_args(args, "rediploidization"))
     cmd_summary(args)
     cmd_report(args)
     if args.cleanup:
         cmd_cleanup(args)
 
 
-def main(argv=None):
+def build_parser():
+    """The ploidyspec argument parser, one subcommand per stage; records each
+    stage's defaults in STAGE_DEFAULTS."""
     parser = argparse.ArgumentParser(
         prog="ploidyspec",
         description=__doc__,
@@ -939,6 +942,14 @@ def main(argv=None):
     p_check.add_argument("--fastk-dir", default=None, help="dir containing FastK/Logex/Histex binaries")
     p_check.set_defaults(func=cmd_check)
 
+    for name, sp in sub.choices.items():
+        STAGE_DEFAULTS[name] = {a.dest: a.default for a in sp._actions
+                                if a.dest != "help" and a.default is not argparse.SUPPRESS}
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
     if getattr(args, "outdir", None):
         os.makedirs(args.outdir, exist_ok=True)

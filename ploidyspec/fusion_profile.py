@@ -1,7 +1,7 @@
 """
 Divergence along fused chromosomes.
 
-Fusion detection (rediploidization.py) says which copies are fused and how
+Fusion detection (fusions.py) says which copies are fused and how
 far the fused lineage has diverged overall (`lineage_divergence`). Xie et al.
 (2026) found more: in snow carps divergence between fused and unfused copies
 is highest at the fusion site and spreads outwards along the arms, because

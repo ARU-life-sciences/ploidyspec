@@ -73,7 +73,6 @@ class TestPloidyAndHomologyReports(unittest.TestCase):
             dict(unit_id="HAP1_chr01", hap="HAP1", chrom=1),
             dict(unit_id="HAP2_chr01", hap="HAP2", chrom=1),
         ]
-        ids = [u["unit_id"] for u in units]
         summaries = {(0, 1): dict(distance=0.0099, resolution_limited=False)}
         _, homolog_rows = self._run(units, summaries)
         self.assertEqual(len(homolog_rows), 1)
