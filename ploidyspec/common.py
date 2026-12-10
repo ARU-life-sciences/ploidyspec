@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -167,8 +168,80 @@ def group_pair_batches(n, letter_cap=8):
     return batches
 
 
+def mmkt_bin():
+    """The mmkt binary for shared k-mers and windowed presence: $PLOIDYSPEC_MMKT,
+    else `mmkt` on PATH. None (FastK's Logex and Profex route) when there is
+    neither, or when PLOIDYSPEC_MMKT=0. mmkt reads FastK's tables and gives the
+    same numbers (checked byte for byte on the golden set, dev/golden/)."""
+    env = os.environ.get("PLOIDYSPEC_MMKT")
+    if env == "0":
+        return None
+    path = env or shutil.which("mmkt")
+    return path if path and os.path.isfile(path) and os.access(path, os.X_OK) else None
+
+
+def _mmkt_tables_file(prefixes):
+    """A temporary --tables TSV naming each table by its index (names must be unique)."""
+    f = tempfile.NamedTemporaryFile("w", suffix=".tables.tsv", delete=False)
+    with f:
+        for i, prefix in enumerate(prefixes):
+            f.write(f"{i}\t{prefix}\n")
+    return f.name
+
+
+def mmkt_shared(mmkt, prefixes, threads=1):
+    """(distinct k-mers of each table, {(i, j): k-mers shared by tables i < j}) for
+    tables given as prefixes, in one `mmkt shared` pass: the numbers the sum of
+    `Histex -A` and Logex 'A &. B' give, without one Logex call per eight tables."""
+    tables = _mmkt_tables_file(prefixes)
+    try:
+        out = subprocess.run([mmkt, "shared", "-T", str(max(1, threads)), "--tables", tables],
+                             capture_output=True, text=True, check=True).stdout
+    finally:
+        os.remove(tables)
+    totals, shared = [0] * len(prefixes), {}
+    for r in csv.DictReader(out.splitlines(), delimiter="\t"):
+        i, j = int(r["a"]), int(r["b"])
+        totals[i], totals[j] = int(r["kmers_a"]), int(r["kmers_b"])
+        shared[(min(i, j), max(i, j))] = int(r["shared"])
+    if len(prefixes) == 1:  # no pairs, so no totals line: `mmkt hist -A` prints what Histex -A does
+        hist = run([mmkt, "hist", "-A", prefixes[0]]).stdout.splitlines()
+        totals[0] = sum(int(p[1]) for p in (h.split() for h in hist) if len(p) >= 2)
+    return totals, shared
+
+
+def mmkt_windows(mmkt, fasta, prefixes, window, step, max_count=0, threads=1):
+    """{(start, end): [positions present in each table]} for the windows of the
+    single sequence in `fasta`, start/end 1-based inclusive over k-mer positions
+    (as make_windows gives them), from one `mmkt windows` pass over all tables:
+    per table, what FastK -p:TABLE, Profex -z and summing into windows give.
+    max_count > 0 counts a position only when its k-mer occurs at most
+    max_count times in that table (the homeology map's repeat cap)."""
+    tables = _mmkt_tables_file(prefixes)
+    cmd = [mmkt, "windows", "-T", str(max(1, threads)), "--tables", tables, "-w", str(window), "-s", str(step)]
+    if max_count:
+        cmd += ["--max-count", str(int(max_count))]
+    try:
+        out = subprocess.run(cmd + [fasta], capture_output=True, text=True, check=True).stdout
+    finally:
+        os.remove(tables)
+    lines = out.splitlines()
+    cols = lines[0].lstrip("#").split("\t")
+    idx = [cols.index(str(i)) for i in range(len(prefixes))]
+    res = {}
+    for line in lines[1:]:
+        f = line.split("\t")
+        res[(int(f[1]) + 1, int(f[2]))] = [int(f[j]) for j in idx]
+    return res
+
+
 def run_logex_batch(logex_bin, histex_bin, source_prefixes, local_pairs, tmp_dir):
-    """Run one Logex call computing several pairwise intersections at once, return {(a,b): shared_count}."""
+    """Run one Logex call computing several pairwise intersections at once, return {(a,b): shared_count}.
+    With mmkt available, one `mmkt shared` pass instead (the same counts)."""
+    mmkt = mmkt_bin()
+    if mmkt:
+        _, shared = mmkt_shared(mmkt, source_prefixes)
+        return {(a, b): shared[(min(a, b), max(a, b))] for a, b in local_pairs}
     os.makedirs(tmp_dir, exist_ok=True)
     letters = [chr(ord("A") + k) for k in range(len(source_prefixes))]
     exprs = []

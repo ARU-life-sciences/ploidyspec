@@ -42,11 +42,23 @@ ARM_FRAC = 0.2
 
 def window_distances(fastk_bin, profex_bin, k, outdir, fused, targets, window, tmp_root):
     """{target_unit_id: [(start, end, distance)]} along the fused sequence."""
+    from .common import mmkt_bin, mmkt_windows
     from .windowed import containment_distance, make_windows, profile_bins, window_counts
 
     fasta = chrom_fasta_path(outdir, fused["unit_id"])
-    os.makedirs(tmp_root, exist_ok=True)
     windows = make_windows(int(fused["length"]) - k + 1, window, window)
+    mmkt = mmkt_bin()
+    if mmkt:  # one pass over the fused copy's own table and every target's
+        prefixes = [ktab_prefix_path(outdir, u["unit_id"], k) for u in [fused] + list(targets)]
+        res = mmkt_windows(mmkt, fasta, prefixes, window, window)
+        missing = [w for w in windows if w not in res]
+        if missing:
+            raise RuntimeError(f"mmkt windows gave no window {missing[0]} for {fused['unit_id']}")
+        valid = [res[w][0] for w in windows]
+        return {t["unit_id"]: [(s, e, containment_distance(res[(s, e)][ti + 1], n, k)[1])
+                               for (s, e), n in zip(windows, valid) if n > 0]
+                for ti, t in enumerate(targets)}
+    os.makedirs(tmp_root, exist_ok=True)
     valid = window_counts(profile_bins(fastk_bin, profex_bin, k, fasta,
                                        ktab_prefix_path(outdir, fused["unit_id"], k), tmp_root, "self",
                                        window), windows, window)

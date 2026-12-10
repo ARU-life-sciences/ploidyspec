@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from .common import (
     homeologs_dir,
     log,
+    mmkt_bin,
+    mmkt_windows,
     run,
     windowed_dir,
 )
@@ -212,6 +214,33 @@ def compute_windowed_groups(
         tmp_root = os.path.join(outdir, "tmp_windowed", label)
         os.makedirs(tmp_root, exist_ok=True)
 
+        mmkt = mmkt_bin()
+        if mmkt:
+            # one pass per copy against its own table (valid positions) and the
+            # table of every copy it is compared with: the counts FastK -p:TABLE +
+            # Profex -z + binning give, per window, without a profile per pair
+            def windows_for(a):
+                targets = [a] + [b for x, b in pairs if x is a]
+                res = mmkt_windows(mmkt, chrom_fasta_path(species_outdir, a["unit_id"]),
+                                   [ktab_prefix_path(species_outdir, t["unit_id"], k) for t in targets],
+                                   window, step, max_count)
+                return a, targets, res
+
+            per_window = {}
+            with ThreadPoolExecutor(max_workers=threads) as ex:
+                for i, (a, targets, res) in enumerate(ex.map(windows_for, group), 1):
+                    for ti, t in enumerate(targets):
+                        per_window[(a["unit_id"], t["unit_id"])] = {w: v[ti] for w, v in res.items()}
+                    if i % max(1, len(group) // 5) == 0 or i == len(group):
+                        log(f"  {label}: [{i}/{len(group)}] copies windowed (mmkt)")
+
+            def counts(ua, ub, windows):
+                got = per_window[(ua, ub)]
+                missing = [w for w in windows if w not in got]
+                if missing:
+                    raise RuntimeError(f"mmkt windows gave no window {missing[0]} for {ua} vs {ub}")
+                return [got[w] for w in windows]
+
         def profile(a, b):
             tmp = os.path.join(tmp_root, f"{a['unit_id']}__{b['unit_id']}")
             os.makedirs(tmp, exist_ok=True)
@@ -221,7 +250,7 @@ def compute_windowed_groups(
             shutil.rmtree(tmp, ignore_errors=True)
             return a["unit_id"], b["unit_id"], bins
 
-        jobs = [(u, u) for u in group] + pairs  # self-profile = valid positions
+        jobs = [] if mmkt else [(u, u) for u in group] + pairs  # self-profile = valid positions
         bins = {}
         with ThreadPoolExecutor(max_workers=threads) as ex:
             futs = [ex.submit(profile, a, b) for a, b in jobs]
@@ -235,8 +264,12 @@ def compute_windowed_groups(
         label_rows = []
         for a, b in pairs:
             windows = make_windows(int(a["length"]) - k + 1, window, step)
-            valid = window_counts(bins[(a["unit_id"], a["unit_id"])], windows, bin_size)
-            shared = window_counts(bins[(a["unit_id"], b["unit_id"])], windows, bin_size)
+            if mmkt:
+                valid = counts(a["unit_id"], a["unit_id"], windows)
+                shared = counts(a["unit_id"], b["unit_id"], windows)
+            else:
+                valid = window_counts(bins[(a["unit_id"], a["unit_id"])], windows, bin_size)
+                shared = window_counts(bins[(a["unit_id"], b["unit_id"])], windows, bin_size)
             for (s, e), n, m in zip(windows, valid, shared):
                 if not window_informative(n, s, e, max_count):
                     continue

@@ -63,6 +63,15 @@ order:
    `samtools-1.24/samtools`, `FASTK-1.2/FastK` — see `.gitignore`).
 3. `$PATH` (what the conda environment provides).
 
+**mmkt (optional, recommended).** When [mmkt](https://crates.io/crates/mmkt) is on
+`$PATH` (or `$PLOIDYSPEC_MMKT` names it), the whole-chromosome matrix, the windowed
+comparisons, the homeology map and the fusion profiles use `mmkt shared` and `mmkt
+windows` instead of FastK's Logex and Profex: one pass over all tables instead of one
+FastK run per pair, with no temporary files. The results are the same, file for file
+(checked on 11 simulated genomes and 6 panel species, `dev/golden/`). `mmkt compat` can
+also stand in for FastK's programs altogether (`dev/golden/` shows wrappers for
+`--fastk-dir`). `PLOIDYSPEC_MMKT=0` keeps FastK throughout.
+
 ## Naming your chromosome-scale sequences
 
 Ploidyspec needs to know, per sequence, which **haplotype copy** it is and which

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
 
 from .chrom_reconcile import reconcile_chrom_labels
-from .common import group_pair_batches, log, matrix_dir, run_logex_batch, sum_hist_distinct
+from .common import group_pair_batches, log, matrix_dir, mmkt_bin, mmkt_shared, run_logex_batch, sum_hist_distinct
 from .kmer_tables import ktab_prefix_path, load_sequences
 from .mash import summarize_pair_across_k
 
@@ -24,6 +24,15 @@ def _pairwise_shared_for_k(units, outdir, logex_bin, histex_bin, threads, k):
     n = len(units)
     ids = [u["unit_id"] for u in units]
     prefixes = [ktab_prefix_path(outdir, uid, k) for uid in ids]
+
+    mmkt = mmkt_bin()
+    if mmkt:  # every pair and every table's total in one pass
+        log(f"  k={k}: mmkt shared over {n} tables")
+        tot, pairs = mmkt_shared(mmkt, prefixes, threads)
+        shared = np.zeros((n, n), dtype=np.int64)
+        for (i, j), count in pairs.items():
+            shared[i, j] = shared[j, i] = count
+        return ids, shared, np.array(tot, dtype=np.int64)
 
     totals = whole_chromosome_totals(units, outdir, histex_bin, k)
 
