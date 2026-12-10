@@ -276,7 +276,7 @@ def orphan_containments(outdir, orphan, units, k, tools, threads):
             w = csv.writer(f, delimiter="\t")
             if new_file:
                 w.writerow(["orphan", "unit_id", "k", "containment"])
-            for uid, c in per_unit.items():
+            for uid, c in sorted(per_unit.items()):  # filled in thread completion order
                 w.writerow([orphan["unit_id"], uid, k, f"{c:.6f}"])
     chrom_of = {u["unit_id"]: u["chrom"] for u in units}
     best = {}

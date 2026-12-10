@@ -166,8 +166,10 @@ def write_markers_tsv(outdir, unit_a, unit_b, markers):
     with open(path, "w", newline="") as f:
         w = csv.writer(f, delimiter="\t")
         w.writerow(["kmer", "count_a", "count_b", "assigned"])
+        # ties broken by k-mer: markers come from a set, whose order varies run to
+        # run with string-hash randomisation
         for kmer, (ca, cb, assigned) in sorted(
-            markers.items(), key=lambda kv: -max(kv[1][0], kv[1][1])
+            markers.items(), key=lambda kv: (-max(kv[1][0], kv[1][1]), kv[0])
         ):
             w.writerow([kmer, ca, cb, assigned])
 
