@@ -15,6 +15,9 @@ from ploidyspec.te_subgenomes import (
     call_rule,
     consistent_mask,
     differential,
+    haplotype_coherence,
+    haplotype_pairs,
+    membership,
     options,
     panel_row,
     run_one,
@@ -98,6 +101,52 @@ class TestPieces(unittest.TestCase):
         self.assertEqual(call_rule(0.5, 0.1, (3, 9), False, False, a), "none_disagrees_with_distance")
         self.assertEqual(call_rule(0.5, 0.1, (9, 9), True, False, a), "none_length_confounded")
         self.assertEqual(call_rule(0.5, 0.1, (9, 9), True, True, a), POSITIVE)
+
+    def test_haplotype_pairs_are_mutual_and_between_files(self):
+        # A1/A2 haplotypes of chr1, B the third (AAB) copy, H a homeolog of A1 in A1's file
+        d = {("A1", "A2"): 0.01, ("A1", "B"): 0.05, ("A2", "B"): 0.05, ("A1", "H"): 0.03,
+             ("A2", "H"): 0.04, ("B", "H"): 0.06}
+        d.update({(b, a): v for (a, b), v in list(d.items())})
+        hap = {"A1": "HAP1", "A2": "HAP2", "B": "HAP3", "H": "HAP1"}
+        self.assertEqual(haplotype_pairs(["A1", "A2", "B", "H"], hap, d), [("A1", "A2")])
+        # one-haplotype assembly: the nearest copy is a homeolog in the same file -- no pair
+        self.assertEqual(haplotype_pairs(["A1", "H"], {"A1": "HAP1", "H": "HAP1"}, d), [])
+
+    def test_haplotype_coherence_counts_only_homeolog_sets(self):
+        # chr1 and chr2 are homeologs (one set); chr3 has no homeolog (a bare pair)
+        units = [f"HAP{h}_chr{c}" for c in (1, 2, 3) for h in (1, 2)]
+        hap_of = {u: u.split("_")[0] for u in units}
+        chrom_of = {u: u.split("_")[1] for u in units}
+        d = {(a, b): (0.01 if chrom_of[a] == chrom_of[b] else 0.1) for a in units for b in units if a != b}
+        sets = [[u for u in units if chrom_of[u] in ("chr1", "chr2")], [u for u in units if chrom_of[u] == "chr3"]]
+        split_in_bare_pair = {u: ("S1" if chrom_of[u] == "chr1" or u == "HAP1_chr3" else "S2") for u in units}
+        self.assertEqual(haplotype_coherence(split_in_bare_pair, hap_of, chrom_of, sets, d), (0, 2))
+        split_in_set = dict(split_in_bare_pair, HAP2_chr1="S2")
+        self.assertEqual(haplotype_coherence(split_in_set, hap_of, chrom_of, sets, d), (1, 2))
+
+    def test_haplotype_guard_in_call_rule(self):
+        a = options()
+        ok = (0.5, 0.05, (8, 10), False, True, a)
+        self.assertEqual(call_rule(*ok, hap=(1, 20)), POSITIVE)
+        self.assertEqual(call_rule(*ok, hap=(8, 20)), "none_haplotype_incoherent")
+        self.assertEqual(call_rule(*ok, hap=(2, 4)), POSITIVE)  # too few pairs to judge
+        self.assertEqual(call_rule(*ok, hap=None), POSITIVE)
+
+    def test_membership_lists_bare_haplotype_pairs_apart(self):
+        od = tempfile.mkdtemp()
+        try:
+            with open(os.path.join(od, "clusters.tsv"), "w") as f:
+                f.write("unit\thap\tchrom\tset\tcluster\n")
+                for u, c in (("HAP1_chr01", "S1"), ("HAP2_chr01", "S1"), ("HAP1_chr02", "S2"),
+                             ("HAP2_chr02", "S2"), ("HAP1_chr03", "S1"), ("HAP2_chr03", "S2")):
+                    f.write(f"{u}\t{u[:4]}\t{u[5:]}\t0\t{c}\n")
+            with open(os.path.join(od, "sets.tsv"), "w") as f:
+                f.write("set\tunits\n0\tHAP1_chr01,HAP1_chr02,HAP2_chr01,HAP2_chr02\n1\tHAP1_chr03,HAP2_chr03\n")
+            n, nnum, split, text = membership(od)
+            self.assertEqual(split, [])
+            self.assertEqual(text, "S1: chr01 | S2: chr02 | no homeolog in set: chr03")
+        finally:
+            shutil.rmtree(od)
 
     def test_options_map_cli_names(self):
         class Args:

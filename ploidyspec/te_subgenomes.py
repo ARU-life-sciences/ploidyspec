@@ -435,10 +435,44 @@ def is_confounded(n_ls, n_short, ratio, a):
     return n_ls >= 3 and n_short >= a.confound_frac * n_ls and ratio >= a.confound_ratio
 
 
-def call_rule(obs, null_max, agree, confounded, length_cleared, a):
+def multi_number_units(sets, chrom_of):
+    """Units in sets that span >= 2 chromosome numbers (sets: lists of unit ids)."""
+    return {u for us in sets if len({chrom_of[u] for u in us}) >= 2 for u in us}
+
+
+def haplotype_pairs(unit_ids, hap_of, D):
+    """Copies that are each other's nearest copy by whole-chromosome distance and come
+    from different haplotype files: the two haplotypes of one chromosome. Mutual, so
+    in an AAB genome the B copy (nearest to an A copy that is nearer its own A
+    partner) is left out; between files, so in a one-haplotype assembly the nearest
+    copy (a homeolog in the same file) is left out too."""
+    nn = {}
+    for u in unit_ids:
+        cand = [(D[(u, v)], v) for v in unit_ids if v != u and (u, v) in D]
+        if cand:
+            nn[u] = min(cand)[1]
+    return sorted({tuple(sorted((u, v))) for u, v in nn.items() if nn.get(v) == u and hap_of[u] != hap_of[v]})
+
+
+def haplotype_coherence(cluster_of, hap_of, chrom_of, sets, D):
+    """(pairs in different clusters, pairs) over haplotype pairs inside sets of >= 2
+    chromosome numbers. The two haplotypes of a chromosome come from one progenitor,
+    so subgenome-specific repeats put them in one cluster; clusters that split them
+    follow haplotype differences, not subgenomes. Sets holding a single number carry
+    no homeolog, so their copies' clusters are not informative and are left out
+    (bread wheat's unpaired seven chromosomes: 7/7 split, 0/14 in homeolog sets)."""
+    if not D:
+        return 0, 0
+    multi = multi_number_units(sets, chrom_of)
+    pairs = [p for p in haplotype_pairs(sorted(cluster_of), hap_of, D) if p[0] in multi and p[1] in multi]
+    return sum(cluster_of[a] != cluster_of[b] for a, b in pairs), len(pairs)
+
+
+def call_rule(obs, null_max, agree, confounded, length_cleared, a, hap=None):
     """The call, in order: consistent fraction, null, enough informative sets
-    for the distance check, agreement with distance, then the length check,
-    which the block-restricted run can clear (length_cleared)."""
+    for the distance check, agreement with distance, haplotype coherence
+    (hap = (split pairs, pairs); see haplotype_coherence), then the length
+    check, which the block-restricted run can clear (length_cleared)."""
     if obs < a.min_consistent:
         return "none"
     if obs <= null_max:
@@ -447,6 +481,8 @@ def call_rule(obs, null_max, agree, confounded, length_cleared, a):
         return "none_too_few_sets"
     if agree[0] < a.min_agree * agree[1]:
         return "none_disagrees_with_distance"
+    if hap and hap[1] >= a.min_hap_pairs and hap[0] > a.hap_split_max * hap[1]:
+        return "none_haplotype_incoherent"
     if confounded and not length_cleared:
         return "none_length_confounded"
     return "subgenome_specific_repeats"
@@ -461,17 +497,34 @@ def recall(outdir, a):
     if not rows:
         return
     cleared = True if a.blocks else blocks_clear(outdir, a)
+    chosen_hap = stored_coherence(outdir, od)
     for r in rows:
         n, d = (int(x) for x in r["chroms_agreeing_with_distance"].split("/"))
         conf = is_confounded(int(r["length_split_sets"]), int(r["shorter_in_one_cluster"]),
                              float(r["median_length_ratio"]), a)
-        r["call"] = call_rule(float(r["consistent_frac"]), float(r["null_max"]), (n, d), conf, cleared, a)
+        if r.get("haplotype_pairs_split"):
+            hap = tuple(int(x) for x in r["haplotype_pairs_split"].split("/"))
+        else:  # runs from before the guard: clusters.tsv has the chosen k's labels only
+            hap = chosen_hap if r["chosen"] == "yes" else None
+        r["haplotype_pairs_split"] = f"{hap[0]}/{hap[1]}" if hap else ""
+        r["call"] = call_rule(float(r["consistent_frac"]), float(r["null_max"]), (n, d), conf, cleared, a, hap)
+    fields = [c for c in rows[0] if c not in ("haplotype_pairs_split", "call")] + ["haplotype_pairs_split", "call"]
     with open(path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n")
+        w = csv.DictWriter(f, fieldnames=fields, delimiter="\t", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
     best = next(r for r in rows if r["chosen"] == "yes")
     log(f"{od}: k={best['k']} call {best['call']}")
+
+
+def stored_coherence(outdir, od):
+    """haplotype_coherence for the chosen k from <od>/clusters.tsv and sets.tsv."""
+    rows = _read(os.path.join(od, "clusters.tsv")) or []
+    sets = [r["units"].split(",") for r in _read(os.path.join(od, "sets.tsv")) or []]
+    if not rows:
+        return None
+    return haplotype_coherence({r["unit"]: r["cluster"] for r in rows}, {r["unit"]: r["hap"] for r in rows},
+                               {r["unit"]: r["chrom"] for r in rows}, sets, load_distance(outdir))
 
 
 def _read(path):
@@ -488,18 +541,31 @@ def chosen_row(od):
 
 def membership(od):
     """(n copies, n numbers, numbers split across clusters, "S1: chr01,... | S2: ...")
-    from clusters.tsv; a number is suffixed with [haps] when its copies are split."""
+    from clusters.tsv; a number is suffixed with [haps] when its copies are split.
+    Numbers whose copies sit in a set with no other number and at most two copies
+    (a bare haplotype pair: no homeolog to compare with) are listed apart, as
+    "no homeolog in set", and not counted as split: their clusters carry no
+    subgenome information."""
     rows = _read(os.path.join(od, "clusters.tsv")) or []
+    sets = [r["units"].split(",") for r in _read(os.path.join(od, "sets.tsv")) or []]
+    chrom_of = {r["unit"]: r["chrom"] for r in rows}
+    bare = {chrom_of[u] for us in sets if len(us) <= 2 and len({chrom_of.get(x) for x in us}) == 1
+            for u in us if u in chrom_of}
     by_num = defaultdict(lambda: defaultdict(list))
     for r in rows:
         by_num[r["chrom"]][r["cluster"]].append(r["hap"])
     out = defaultdict(list)
     for num in sorted(by_num):
+        if num in bare:
+            continue
         cl = by_num[num]
         for c, haps in cl.items():
             out[c].append(num if len(cl) == 1 else f"{num}[{'+'.join(sorted(haps))}]")
-    split = [n for n in sorted(by_num) if len(by_num[n]) > 1]
-    return len(rows), len(by_num), split, " | ".join(f"{c}: {','.join(out[c])}" for c in sorted(out))
+    split = [n for n in sorted(by_num) if len(by_num[n]) > 1 and n not in bare]
+    text = " | ".join(f"{c}: {','.join(out[c])}" for c in sorted(out))
+    if bare:
+        text += f" | no homeolog in set: {','.join(sorted(bare))}"
+    return len(rows), len(by_num), split, text
 
 
 def _float(x):
@@ -606,7 +672,7 @@ def plot_painting(outdir):
 DEFAULTS = dict(k=15, min_high=20, ratio=10.0, max_kmers=300_000, null=200, max_k=4, window=500_000,
                 llr=5.0, min_run=3, procs=4, seed=1, blocks=False, no_paint=False, k_tolerance=0.9,
                 min_consistent=0.15, min_agree=2 / 3, min_agree_sets=5, confound_frac=0.8,
-                confound_ratio=1.5)
+                confound_ratio=1.5, hap_split_max=0.25, min_hap_pairs=5)
 
 
 def add_arguments(ap):
@@ -643,6 +709,12 @@ def add_arguments(ap):
                     help="length-confounded when one cluster takes the shorter number in >= --confound-frac "
                          "of split cross-number sets and their median length ratio is >= this; the "
                          "block-restricted run, when it holds up, clears it (see blocks_clear)")
+    ap.add_argument("--hap-split-max", type=float, default=d["hap_split_max"],
+                    help="haplotype guard: largest share of haplotype pairs (in sets of >= 2 chromosome "
+                         f"numbers) allowed in different clusters (default {d['hap_split_max']:g}); more -> "
+                         "none_haplotype_incoherent")
+    ap.add_argument("--min-hap-pairs", type=int, default=d["min_hap_pairs"],
+                    help=f"haplotype pairs needed before the guard applies (default {d['min_hap_pairs']})")
 
 
 def options(args=None, **kw):
@@ -799,25 +871,31 @@ def run_one(outdir, args, samtools_bin=None):
     best = next(r for r in results if r["obs"] >= args.k_tolerance * top)
     D = load_distance(outdir)
     cleared = True if args.blocks else blocks_clear(outdir, args)
+    ids = {i: units[i]["unit_id"] for i in sub}
+    hap_of = {ids[i]: units[i]["hap"] for i in sub}
+    chrom_of = {ids[i]: units[i]["chrom"] for i in sub}
+    id_sets = [[ids[i] for i in s if i in ids] for s in sets]
     for r in results:
+        r["hap"] = haplotype_coherence({ids[i]: int(r["labels"][pos]) for pos, i in enumerate(sub)},
+                                       hap_of, chrom_of, id_sets, D)
         agr = distance_agreement(sets, units, sub, r["labels"], D)
         r["agree"] = (sum(a[1] for a in agr), len(agr))
         n_ls, n_short, ratio, lrows = length_confound(sets, units, sub, r["labels"])
         r["length"] = (n_ls, n_short, ratio)
         r["confounded"] = is_confounded(n_ls, n_short, ratio, args)
-        r["call"] = call_rule(r["obs"], r["null_max"], r["agree"], r["confounded"], cleared, args)
+        r["call"] = call_rule(r["obs"], r["null_max"], r["agree"], r["confounded"], cleared, args, r["hap"])
         if r is best:
             best_agr, best_lrows = agr, lrows
     with open(os.path.join(od, "summary.tsv"), "w") as f:
         f.write("k\tchosen\tn_multiset_kmers\tconsistent_frac\tnull_mean\tnull_max\tp\tcluster_sizes\t"
                 "clusters_follow_hap_files\tchroms_agreeing_with_distance\tlength_split_sets\t"
-                "shorter_in_one_cluster\tmedian_length_ratio\tcall\n")
+                "shorter_in_one_cluster\tmedian_length_ratio\thaplotype_pairs_split\tcall\n")
         for r in results:
             call = r["call"]
             f.write(f"{r['k']}\t{'yes' if r is best else 'no'}\t{Xm.shape[1]}\t{r['obs']:.4f}\t{r['null_mean']:.4f}\t"
                     f"{r['null_max']:.4f}\t{r['p']:.3g}\t{','.join(map(str, r['sizes']))}\t{r['hap_pure']}\t"
                     f"{r['agree'][0]}/{r['agree'][1]}\t{r['length'][0]}\t{r['length'][1]}\t"
-                    f"{r['length'][2]:.2f}\t{call}\n")
+                    f"{r['length'][2]:.2f}\t{r['hap'][0]}/{r['hap'][1]}\t{call}\n")
     with open(os.path.join(od, "distance_agreement.tsv"), "w") as f:
         f.write("chrom\tagrees\tte_partition\tdistance_partition\n")
         for row in best_agr:

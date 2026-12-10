@@ -651,8 +651,9 @@ marks the smallest k whose consistent fraction is >= 0.9 of the best.
 `consistent_frac`, `null_mean`/`null_max`/`p` (200 shuffles),
 `cluster_sizes`, `clusters_follow_hap_files` (each cluster one haplotype file:
 a phasing artefact warning), `chroms_agreeing_with_distance` (sets whose TE
-split matches the split by whole-chromosome distance), the length check, and
-`call`, decided in this order:
+split matches the split by whole-chromosome distance), the length check,
+`haplotype_pairs_split` (haplotype pairs in different clusters / haplotype pairs;
+see below), and `call`, decided in this order:
 
 | call | when |
 |---|---|
@@ -660,8 +661,26 @@ split matches the split by whole-chromosome distance), the length check, and
 | `none_within_null` | not above the null maximum |
 | `none_too_few_sets` | fewer than 5 sets can be checked against distance |
 | `none_disagrees_with_distance` | the TE split matches distance on < 2/3 of them |
+| `none_haplotype_incoherent` | > 25% of haplotype pairs (>= 5 pairs) in different clusters (`--hap-split-max`, `--min-hap-pairs`) |
 | `none_length_confounded` | one cluster takes the shorter homeolog in >= 80% of split sets (median ratio >= 1.5), and the blocks-only run does not hold up |
 | `subgenome_specific_repeats` | otherwise |
+
+The haplotype guard: the two haplotypes of a chromosome come from one progenitor, so
+real subgenome-specific repeats put them in the same cluster. A haplotype pair is two
+copies from different haplotype files that are each other's nearest copy by
+whole-chromosome distance. This does not depend on chromosome labels (bread wheat
+numbers each haplotype by size); in an AAB genome it leaves the B copy out; in a
+one-haplotype assembly there are no pairs. Only pairs inside sets of >= 2 chromosome
+numbers count. A set holding one number and its two haplotypes has no homeolog to
+compare with, so its copies' clusters carry no subgenome information (bread wheat's
+seven unpaired chromosomes: 7/7 split, 0/14 in homeolog sets). On the panel the
+whole-chromosome positives read 0-17% (17 species 0/n) and no whole-chromosome call
+changes. Three blocks-only runs, where the signal is thinner, become
+`none_haplotype_incoherent` (drSorDevo1 14/34, laPotNata1 9/24, laPotPerf1 8/26);
+the whole-chromosome call reads the blocks run's score, not its call, so these do
+not move it. In the panel
+table and summary these bare pairs are listed as `no homeolog in set` and not counted
+in `split_numbers`.
 
 **`clusters.tsv`**: each copy's set and cluster (S1, S2, ...). **`windows.tsv`**:
 500 kb windows per copy: marker counts per cluster, assigned cluster
