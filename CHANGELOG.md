@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.3.0 (Waitzia), 2026-12-12
+
+- **mmkt as the k-mer engine (optional, recommended).** With [mmkt](https://crates.io/crates/mmkt)
+  on `$PATH` (or named by `$PLOIDYSPEC_MMKT`; `=0` turns it off), the whole-chromosome
+  matrix runs one `mmkt shared` pass per k over all tables instead of batched Logex and
+  Histex calls, and the windowed, windowed-homeolog, homeology-map and fusion-profile
+  stages run one `mmkt windows` pass per copy against all its targets' tables instead of
+  FastK `-p:TABLE` + Profex per pair, with no temporary files. Without mmkt, FastK is
+  used as before. `mmkt compat` can also stand in for FastK's programs altogether (see
+  `dev/golden/`), which avoids FastK's known failure modes (an all-N input, empty
+  tables, table parts over 2 GB losing data).
+- **The same results, file for file.** A golden harness (`dev/golden/`) ran v0.2.0 with
+  FastK against v0.2.0 with `mmkt compat` and against this version on mmkt, on the 11
+  simulated genomes of the end-to-end tests and 6 panel species (drRosCani1, ddLepDrab1,
+  ddEmpNigr1, ddHesMatr1, OncMaso1, SchCurv1): 2,490 of 2,490 output files identical
+  with mmkt 0.1.0. This release on mmkt 0.2.0 (crates.io) differs from v0.2.0 only by
+  the haplotype guard below (no call changes).
+- **Faster.** Engine stages (kmers, matrix, homeologs, windowed, windowed-homeologs),
+  same code and node, FastK vs mmkt 0.1.0, 8 threads, medians of 2 alternated runs:
+
+  | species | FastK | mmkt | speed-up |
+  |---|---|---|---|
+  | ddEmpNigr1 (52 copies) | 5,663 s | 457 s | 12x (matrix 24x) |
+  | SchCurv1 (98 copies) | 15,899 s | 2,908 s | 5.5x |
+  | dmAdoAnnu1 (31 copies, 1 run each) | 102,207 s | still running | matrix 10x, kmers 3x |
+
+  `mmkt shared` holds more memory than Logex in the matrix stage (up to 3.9 GB vs
+  0.5 GB, SchCurv1).
+- **te-subgenomes: haplotype guard.** The two haplotypes of a chromosome come from one
+  progenitor, so subgenome-specific repeats put them in one cluster. Haplotype pairs
+  (mutual nearest copies by whole-chromosome distance, from different haplotype files,
+  inside sets of >= 2 chromosome numbers) are checked; with >= 5 pairs and > 25% in
+  different clusters the call is `none_haplotype_incoherent` (`--hap-split-max`,
+  `--min-hap-pairs`). New `summary.tsv` column `haplotype_pairs_split`. Copies in sets
+  with no homeolog are listed as `no homeolog in set` instead of under a cluster. On the
+  panel no whole-chromosome call changed; the blocks-only runs of drSorDevo1, laPotNata1
+  and laPotPerf1 became `none_haplotype_incoherent`.
+- Deterministic row order in `te_markers_<a>x<b>.tsv` (ties by k-mer) and
+  `orphan_containment.tsv` (sorted); these were the only outputs that differed between
+  two FastK runs of v0.2.0.
+- One BLAS thread per process by default (`OPENBLAS_NUM_THREADS`/`MKL_NUM_THREADS=1`
+  unless set): ploidyspec runs its own worker processes, and OpenBLAS otherwise starts
+  a thread per core in each. Same outputs, ~30% less CPU in te-subgenomes.
+
 ## 0.2.0 (2026-11-15)
 
 Changes that alter results:
