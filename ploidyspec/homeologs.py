@@ -642,6 +642,8 @@ def run(seq_tsv, outdir, fdr_alpha=0.05, min_effect=DEFAULT_MIN_EFFECT):
         )
 
     write_subgenome_partition(outdir, part, pair_test, pair_dist, accepted, lengths)
+    from .subgenome_sets import run as run_subgenome_sets
+    run_subgenome_sets(outdir, units)
     accepted_keys = {(i, j) for i, j, *_ in accepted}
     ranked = rank_candidates(pair_dist, p_values, q_values, z_scores, accepted_keys, adjusted)
     write_ranked_candidates(outdir, ranked)
