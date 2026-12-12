@@ -24,10 +24,11 @@
   |---|---|---|---|
   | ddEmpNigr1 (52 copies) | 5,663 s | 457 s | 12x (matrix 24x) |
   | SchCurv1 (98 copies) | 15,899 s | 2,908 s | 5.5x |
-  | dmAdoAnnu1 (31 copies, 1 run each) | 102,207 s | still running | matrix 10x, kmers 3x |
+  | dmAdoAnnu1 (31 copies, 1 run each) | 102,207 s (28.4 h) | 9,992 s (2.8 h) | 10.2x (homeology map + tracks 18.7 h -> 1.6 h) |
 
-  `mmkt shared` holds more memory than Logex in the matrix stage (up to 3.9 GB vs
-  0.5 GB, SchCurv1).
+  The windowed stages also need less memory (dmAdoAnnu1: 19 GB -> 4.5 GB peak);
+  `mmkt shared` holds more than Logex in the matrix stage (up to 4.7 GB vs 2 GB).
+  dmAdoAnnu1's engine-stage outputs are identical between the two engines (97/97 files).
 - **te-subgenomes: haplotype guard.** The two haplotypes of a chromosome come from one
   progenitor, so subgenome-specific repeats put them in one cluster. Haplotype pairs
   (mutual nearest copies by whole-chromosome distance, from different haplotype files,

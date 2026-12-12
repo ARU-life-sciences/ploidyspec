@@ -54,5 +54,7 @@ Two outputs are row-order nondeterministic even between two FastK runs (named in
 `compare.py`) and are compared as sorted rows; the code now sorts them (te_markers.py,
 fusions.py), so later runs are byte-identical there too.
 
-Not covered: bread wheat and other genomes of that size; `bench.py` runs dmAdoAnnu1
-through the engine stages with both engines and compares them.
+`bench.py` (same node, FastK vs mmkt, engine stages; medians of 2 alternated runs for the
+first two): ddEmpNigr1 5,663 -> 457 s, SchCurv1 15,899 -> 2,908 s, dmAdoAnnu1 (one run each)
+102,207 -> 9,992 s with its outputs identical (97/97 files). Not covered: bread wheat and
+other genomes of that size.
