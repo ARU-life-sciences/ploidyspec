@@ -27,7 +27,7 @@ pub const DEFAULT_CHROM_REGEXES: [&str; 5] = [
 pub const DEFAULT_HAP_REGEX: &str = r"HAP(\d+)[_-]SUPER";
 /// Reference haplotype numbered 1..n by length, others from AUTO_OFFSET (replaced by
 /// k-mer matching in the matrix stage).
-const AUTO_OFFSET: i64 = 1001;
+pub const AUTO_OFFSET: i64 = 1001;
 const AUTO_MIN_FRAC: f64 = 0.1;
 const CONTIG_LEVEL_FACTOR: f64 = 2.0;
 /// 1A -> 101, 3B -> 203, C09 -> 309.

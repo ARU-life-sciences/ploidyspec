@@ -19,6 +19,9 @@ clap = { version = "4.5", features = ["derive", "wrap_help"] }
 fancy-regex = "0.14"
 mmft = { version = "0.7", default-features = false }
 mmkt = { version = "0.2", default-features = false }
+# exact rational arithmetic for Python's statistics.mean / pstdev (src/pynum.rs)
+num-bigint = "0.4"
+num-traits = "0.2"
 
 [profile.release]
 lto = "thin"

@@ -39,7 +39,33 @@ python3 $GOLDEN/harness/compare.py ref ARM [CASE ...]   # exit 0 = every file id
 python3 $GOLDEN/harness/run_rust.py [--python] prepare,kmers [CASE ...]   # Rust (or Python) stages
 python3 $GOLDEN/harness/compare.py pystage rust --files sequences.tsv,unplaced.tsv [CASE ...]
 python3 $GOLDEN/harness/compare_tables.py pystage rust [CASE ...]   # kmers: FASTAs, histograms, table content
+bq -q yesterday -n 2 -m 16G -t 24h -- "bash $GOLDEN/harness/matrix_species.sh CASE"   # matrix on a species, shared inputs
+bq -q yesterday -m 2G -t 2h -a 1-6 -- 'python3 $GOLDEN/harness/fuzz_reconcile.py --seed $((1000 + LSB_JOBINDEX)) --iters 2000'
 ```
+
+`fuzz_reconcile.py` is differential fuzzing of chrom-label reconciliation (the
+oracle's `chrom_reconcile.reconcile_chrom_labels` against `ploidyspec-rs
+reconcile`, a hidden testing subcommand): random panels with swaps, renumbering
+cycles, missing and allele-less chromosomes, automatic numbering, extra sets and
+rounded (tied) distances; sequences.tsv, the corrections table and every renamed
+file must match. 12,000 panels, 0 differences (2026-12-13); against an oracle with
+MUTUAL_SWAP_RATIO changed to 2.5 it reports 5 of 400, so it can fail.
+`run_rust.py --keep` runs stages on an existing case dir; `THREADS` overrides the
+case's `--threads`; `PLOIDYSPEC_RS` picks a build under test; `RUST_ARM` another
+run dir. `STAGE=homeologs stage_shared.sh CASE ...` tests one stage on shared
+inputs: Python runs it in runs/pystage/CASE, Rust in a plain copy of that dir
+taken just before (runs/rust_s/CASE), so a stage is never judged on an earlier
+stage's last-digit differences.
+
+Status of the Rust port (rust/, 2026-12-13), stage by stage against the oracle:
+
+| stage | simulated cases (11) | species (6) |
+|---|---|---|
+| prepare | identical (12/12 files) | identical (12/12) |
+| kmers | identical (1,265 checks: FASTAs, histograms, table content) | built by Rust for the matrix check |
+| matrix (incl. label reconciliation) | identical (77/77); fuzzer 12,000 panels, 0 differences | see hub |
+| homeologs (incl. subgenome_sets) | 54/55 identical, 1 last-digit cell (LAST_DIGIT in compare.py) | see hub |
+| structure | identical (22/22) | see hub |
 
 `compare.py` compares every output file byte for byte; what it leaves out (k-mer tables,
 extracted FASTAs, temporary dirs, run bookkeeping) and the one normalisation (the arm's

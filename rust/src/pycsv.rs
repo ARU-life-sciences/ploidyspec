@@ -6,8 +6,8 @@
 
 /// One field as csv.writer writes it with QUOTE_MINIMAL: quoted when it holds the
 /// delimiter, the quote character or a line break, with quotes doubled.
-pub fn field(s: &str) -> String {
-    if s.contains(['\t', '"', '\r', '\n']) {
+fn field_d(s: &str, delim: char) -> String {
+    if s.contains([delim, '"', '\r', '\n']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
         s.to_string()
@@ -17,10 +17,15 @@ pub fn field(s: &str) -> String {
 /// One row, terminated by `\r\n`. A row of a single empty field is written as
 /// `""` (csv.writer does so to keep the row from reading back as nothing).
 pub fn row<S: AsRef<str>>(fields: &[S]) -> String {
+    row_d(fields, '\t')
+}
+
+/// A row with another delimiter (csv.writer's default is a comma).
+pub fn row_d<S: AsRef<str>>(fields: &[S], delim: char) -> String {
     if fields.len() == 1 && fields[0].as_ref().is_empty() {
         return "\"\"\r\n".to_string();
     }
-    let mut out = fields.iter().map(|f| field(f.as_ref())).collect::<Vec<_>>().join("\t");
+    let mut out = fields.iter().map(|f| field_d(f.as_ref(), delim)).collect::<Vec<_>>().join(&delim.to_string());
     out.push_str("\r\n");
     out
 }
@@ -94,11 +99,11 @@ mod tests {
 
     #[test]
     fn quotes_only_when_python_would() {
-        assert_eq!(field("plain text"), "plain text");
-        assert_eq!(field("a\tb"), "\"a\tb\"");
-        assert_eq!(field("say \"hi\""), "\"say \"\"hi\"\"\"");
-        assert_eq!(field("line\nbreak"), "\"line\nbreak\"");
-        assert_eq!(field(""), "");
+        assert_eq!(field_d("plain text", '\t'), "plain text");
+        assert_eq!(field_d("a\tb", '\t'), "\"a\tb\"");
+        assert_eq!(field_d("say \"hi\"", '\t'), "\"say \"\"hi\"\"\"");
+        assert_eq!(field_d("line\nbreak", '\t'), "\"line\nbreak\"");
+        assert_eq!(field_d("", '\t'), "");
     }
 
     #[test]

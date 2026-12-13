@@ -1,9 +1,16 @@
 //! ploidyspec, Rust port (in progress). Stages are ported one at a time and must
 //! reproduce the Python version's outputs byte for byte (dev/golden/, `rust` arm).
 
+mod homeologs;
 mod kmers;
+mod mash;
+mod matrix;
 mod prepare;
 mod pycsv;
+#[allow(dead_code)] // random() is for later stages
+mod pynum;
+mod reconcile;
+mod structure;
 
 use std::path::PathBuf;
 
@@ -36,6 +43,25 @@ enum Stage {
     Prepare(Common),
     /// build per-chromosome k-mer tables (FastK layout, counted with mmkt)
     Kmers(Common),
+    /// all-vs-all whole-chromosome distance matrix (multi-k Mash consensus)
+    Matrix(Common),
+    /// candidate ancestral (paleopolyploid) chromosome pairs from the matrix
+    Homeologs(Common),
+    /// genome partitions and homeolog pair synchrony from the homeologs outputs
+    Structure {
+        /// species results directory
+        #[arg(long)]
+        outdir: PathBuf,
+    },
+    /// (testing) chrom-label reconciliation alone: OUTDIR/sequences.tsv against a
+    /// distance matrix (one row per line, tab-separated, full precision)
+    #[command(hide = true)]
+    Reconcile {
+        #[arg(long)]
+        outdir: PathBuf,
+        #[arg(long)]
+        distance: PathBuf,
+    },
 }
 
 /// The Python version's add_common_args: the same flags, so command lines carry over.
@@ -74,6 +100,12 @@ struct Common {
     /// accepted for compatibility; the Rust port counts k-mers with mmkt
     #[arg(long)]
     fastk_dir: Option<PathBuf>,
+    /// homeologs: Benjamini-Hochberg FDR threshold for a candidate pair
+    #[arg(long, default_value_t = 0.05)]
+    fdr_alpha: f64,
+    /// homeologs: a pair must be at least this fraction closer than the median
+    #[arg(long, default_value_t = homeologs::DEFAULT_MIN_EFFECT)]
+    min_effect: f64,
 }
 
 /// <outdir>/manifest.tsv from --fasta, as the Python version writes it.
@@ -117,6 +149,23 @@ fn main() -> Result<()> {
             })?;
         }
         Stage::Kmers(c) => kmers::kmers(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,
+        Stage::Matrix(c) => matrix::matrix(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,
+        Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
+        Stage::Structure { outdir } => structure::structure(&outdir)?,
+        Stage::Reconcile { outdir, distance } => {
+            let seq_tsv = outdir.join("sequences.tsv");
+            let mut units = kmers::load_sequences(&seq_tsv)?;
+            let d: Vec<f64> = std::fs::read_to_string(&distance)?
+                .split_whitespace()
+                .map(|x| x.parse::<f64>())
+                .collect::<Result<_, _>>()?;
+            let n = units.len();
+            if d.len() != n * n {
+                bail!("{}: {} values for {n} units", distance.display(), d.len());
+            }
+            let mdir = matrix::matrix_dir(&outdir)?;
+            reconcile::reconcile_chrom_labels(&outdir, &mdir, &seq_tsv, &mut units, &reconcile::Dist { d: &d, n })?;
+        }
     }
     Ok(())
 }
