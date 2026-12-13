@@ -5,6 +5,7 @@
 #   ref       the v0.2.0 reference checkout (.worktrees/ref020) -> $GOLDEN/code/ref020
 #   engine    this branch's working tree -> $GOLDEN/code/engine (phase 1b)
 #   release   this branch's working tree -> $GOLDEN/code/release (a release candidate)
+#   oracle    this branch's Python package -> $GOLDEN/code/oracle (what the Rust port reproduces)
 # Only run when no job of the affected arm is queued or running.
 set -euo pipefail
 GOLDEN=${GOLDEN:-/lustre/scratch122/tol/teams/blaxter/users/mb39/ploidyspec-golden}
@@ -17,6 +18,7 @@ for what in "$@"; do
         ref)    src=$(cd "$repo/../ref020" && pwd); dst=$GOLDEN/code/ref020 ;;
         engine) src=$repo; dst=$GOLDEN/code/engine ;;
         release) src=$repo; dst=$GOLDEN/code/release ;;
+        oracle) src=$repo; dst=$GOLDEN/code/oracle ;;
         *) echo "unknown: $what" >&2; exit 2 ;;
     esac
     rm -rf "$dst"; mkdir -p "$dst"

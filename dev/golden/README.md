@@ -12,6 +12,11 @@ byte for byte.
 | `ref2` | the same | the same, run again: the pipeline must be deterministic |
 | `compat` | v0.2.0 | FastK's five programs replaced by `mmkt compat` wrappers (phase 1a) |
 | `engine` | branch `engine-mmkt` | `mmkt shared` / `mmkt windows` for the matrix, windowed, map and fusion stages, `mmkt compat` for the rest (phase 1b) |
+| `release` | a release candidate | mmkt 0.2.0 from crates.io |
+| `oracle` | the Python version the Rust port reproduces (`main` 6df4c65) | mmkt 0.2.0 |
+| `rust` | the Rust port's stages only (`run_rust.py`, `bin/ploidyspec-rs` from `rust/build.sh`) | mmkt 0.2 library |
+| `pystage` | the oracle's Python, one stage at a time (`run_rust.py --python`): the reference for a single stage, since later stages rewrite earlier stages' files | mmkt 0.2.0 |
+| `mixed` | the Rust stages (`RUST_STAGES`), then the oracle's Python `all` on top: every final file must equal the oracle's | both |
 
 Exact versions of everything are in `$GOLDEN/VERSIONS.txt`
 (`/lustre/scratch122/tol/teams/blaxter/users/mb39/ploidyspec-golden`).
@@ -31,6 +36,9 @@ genomes the size of bread wheat or Adonis.
 dev/golden/freeze.sh ref engine      # copy harness + code snapshots to $GOLDEN (no jobs of those arms running)
 bash $GOLDEN/harness/submit.sh ARM [CASE ...]
 python3 $GOLDEN/harness/compare.py ref ARM [CASE ...]   # exit 0 = every file identical
+python3 $GOLDEN/harness/run_rust.py [--python] prepare,kmers [CASE ...]   # Rust (or Python) stages
+python3 $GOLDEN/harness/compare.py pystage rust --files sequences.tsv,unplaced.tsv [CASE ...]
+python3 $GOLDEN/harness/compare_tables.py pystage rust [CASE ...]   # kmers: FASTAs, histograms, table content
 ```
 
 `compare.py` compares every output file byte for byte; what it leaves out (k-mer tables,

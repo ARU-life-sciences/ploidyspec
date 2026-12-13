@@ -1,4 +1,7 @@
-"""Compare two arms' outputs case by case: python3 compare.py ARM_A ARM_B [CASE ...]
+"""Compare two arms' outputs case by case: python3 compare.py ARM_A ARM_B [--files F1,F2] [CASE ...]
+
+--files limits the comparison to those paths (relative to the case dir), for an arm
+that runs only some stages (the Rust port, run_rust.py); each must exist in both.
 
 Every regular file under $GOLDEN/runs/ARM/CASE/ is compared byte for byte, except
 what is named here and why. Prints one line per case (files compared, identical,
@@ -59,11 +62,13 @@ def first_diff(a, b):
     return f"line count {len(la)} vs {len(lb)}"
 
 
-def compare(arm_a, arm_b, case):
+def compare(arm_a, arm_b, case, only=None):
     ra, rb = (os.path.join(GOLDEN, "runs", arm, case) for arm in (arm_a, arm_b))
     if not (os.path.isdir(ra) and os.path.isdir(rb)):
         return None
     fa, fb = files(ra), files(rb)
+    if only:
+        fa, fb = fa & set(only), fb & set(only)
     same, diff = 0, []
     for rel in sorted(fa & fb):
         a, b = read_norm(os.path.join(ra, rel), ra), read_norm(os.path.join(rb, rel), rb)
@@ -78,11 +83,16 @@ def compare(arm_a, arm_b, case):
 
 
 def main(arm_a, arm_b, names):
+    only = None
+    if "--files" in names:
+        i = names.index("--files")
+        only = names[i + 1].split(",")
+        names = names[:i] + names[i + 2:]
     names = names or list(cases())
     bad = 0
     tot = totsame = 0
     for case in names:
-        r = compare(arm_a, arm_b, case)
+        r = compare(arm_a, arm_b, case, only)
         if r is None:
             print(f"{case}\tmissing run")
             bad += 1

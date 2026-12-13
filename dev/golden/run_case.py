@@ -8,6 +8,12 @@ Arms (code checkout, k-mer engine):
   engine  the engine-mmkt branch (phase 1b), code snapshot in $GOLDEN/code/engine
   release a release candidate (code snapshot in $GOLDEN/code/release) on mmkt 0.2.0
           from crates.io (bin/mmkt020, bin/mmkt020_compat)
+  oracle  the Python version the Rust port must reproduce (code snapshot in
+          $GOLDEN/code/oracle), on mmkt 0.2.0 like release
+  mixed   the Rust port's stages (bin/ploidyspec-rs; RUST_STAGES, default
+          prepare,kmers) first, then the oracle's Python `all` on top: Python reuses
+          the Rust files it finds (cached FASTAs, tables), so every final output
+          must equal the oracle's
 
 Writes $GOLDEN/runs/ARM/CASE/ (removed first) and CASE.time (wall s, peak RSS KB)."""
 import os
@@ -30,6 +36,10 @@ ARMS = {
     "engine": (os.path.join(GOLDEN, "code", "engine"), os.path.join(BIN, "mmkt_compat"), os.path.join(BIN, "mmkt")),
     "release": (os.path.join(GOLDEN, "code", "release"), os.path.join(BIN, "mmkt020_compat"),
                 os.path.join(BIN, "mmkt020")),
+    "oracle": (os.path.join(GOLDEN, "code", "oracle"), os.path.join(BIN, "mmkt020_compat"),
+               os.path.join(BIN, "mmkt020")),
+    "mixed": (os.path.join(GOLDEN, "code", "oracle"), os.path.join(BIN, "mmkt020_compat"),
+              os.path.join(BIN, "mmkt020")),
 }
 
 
@@ -47,6 +57,13 @@ def main(arm, case):
         f.write(" ".join(repr(c) for c in cmd) + "\n")
     t0 = time.time()
     with open(os.path.join(GOLDEN, "runs", arm, f"{case}.log"), "w") as log:
+        if arm == "mixed":
+            from run_rust import BIN as RUST, stage_args
+            for stage in os.environ.get("RUST_STAGES", "prepare,kmers").split(","):
+                rc = subprocess.run([RUST, stage, "--manifest", manifest, "--outdir", out] + stage_args(args, stage),
+                                    stdout=log, stderr=subprocess.STDOUT).returncode
+                if rc:
+                    sys.exit(f"rust {stage} failed")
         rc = subprocess.run(cmd, cwd=code, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
     wall = time.time() - t0
     rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
