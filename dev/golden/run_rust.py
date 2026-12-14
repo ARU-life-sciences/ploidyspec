@@ -57,7 +57,8 @@ def stage_args(args, stage):
 def main(stages, names, python=False, keep=False):
     allc = cases()
     bad = 0
-    arm = "pystage" if python else os.environ.get("RUST_ARM", "rust")  # RUST_ARM: another run dir
+    # PY_ARM / RUST_ARM: another run dir
+    arm = os.environ.get("PY_ARM", "pystage") if python else os.environ.get("RUST_ARM", "rust")
     os.makedirs(os.path.join(GOLDEN, "runs", arm), exist_ok=True)
     for case in names or list(allc):
         manifest, args, _, _, _ = allc[case]

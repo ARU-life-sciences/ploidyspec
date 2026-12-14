@@ -57,15 +57,22 @@ inputs: Python runs it in runs/pystage/CASE, Rust in a plain copy of that dir
 taken just before (runs/rust_s/CASE), so a stage is never judged on an earlier
 stage's last-digit differences.
 
-Status of the Rust port (rust/, 2026-12-13), stage by stage against the oracle:
+Status of the Rust port (rust/, 7f94bad, 2026-12-14). Stage by stage on shared
+inputs (stage_shared.sh, matrix_species.sh), then end to end from scratch
+(e2e_compare.sh: RUST_ARM=rust_e2e vs the oracle, PY_ARM=pyslice for the species):
 
 | stage | simulated cases (11) | species (6) |
 |---|---|---|
-| prepare | identical (12/12 files) | identical (12/12) |
-| kmers | identical (1,265 checks: FASTAs, histograms, table content) | built by Rust for the matrix check |
-| matrix (incl. label reconciliation) | identical (77/77); fuzzer 12,000 panels, 0 differences | see hub |
-| homeologs (incl. subgenome_sets) | 54/55 identical, 1 last-digit cell (LAST_DIGIT in compare.py) | see hub |
-| structure | identical (22/22) | see hub |
+| prepare | identical | identical |
+| kmers | identical (tables, FASTAs, histograms) | identical, byte for byte |
+| matrix (incl. label reconciliation) | identical; fuzzer 12,000 panels, 0 differences | identical |
+| homeologs (incl. subgenome_sets) | identical but 1 last-digit cell (LAST_DIGIT) | identical |
+| structure | identical | identical |
+
+End to end against the oracle's full pipeline: sims 154/155 files identical + that
+1 cell; species 90/90 identical (also 90/90 against the oracle's Python run of just
+these five stages, which leaves the same files as the full pipeline: sims 155/155,
+species 90/90); k-mer tables, FASTAs and histograms 5,672/5,672 checks identical.
 
 `compare.py` compares every output file byte for byte; what it leaves out (k-mer tables,
 extracted FASTAs, temporary dirs, run bookkeeping) and the one normalisation (the arm's
