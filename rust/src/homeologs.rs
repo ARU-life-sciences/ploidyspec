@@ -173,7 +173,7 @@ fn py_int(x: PyNum) -> i64 {
 
 /// Least squares, minimum norm, singular values below eps * max(n, p) * s_max
 /// dropped (np.linalg.lstsq(rcond=None)), by one-sided Jacobi SVD.
-fn lstsq(x: &[Vec<f64>], y: &[f64]) -> Vec<f64> {
+pub fn lstsq(x: &[Vec<f64>], y: &[f64]) -> Vec<f64> {
     let n = x.len();
     let p = x.first().map_or(0, |r| r.len());
     let mut u: Vec<Vec<f64>> = (0..p).map(|j| (0..n).map(|i| x[i][j]).collect()).collect(); // columns

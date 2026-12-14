@@ -1,7 +1,8 @@
 """Compare two arms' outputs case by case: python3 compare.py ARM_A ARM_B [--files F1,F2] [CASE ...]
 
---files limits the comparison to those paths (relative to the case dir), for an arm
-that runs only some stages (the Rust port, run_rust.py); each must exist in both.
+--files limits the comparison to those paths (relative to the case dir; shell-style
+patterns such as windowed/*.tsv allowed), for an arm that runs only some stages (the
+Rust port, run_rust.py).
 
 Every regular file under $GOLDEN/runs/ARM/CASE/ is compared byte for byte, except
 what is named here and why. Prints one line per case (files compared, identical,
@@ -33,6 +34,7 @@ Last-digit cells (named; counted and listed separately, never as identical):
   the exact adjusted distance is 0.1750475, Python's 0.17504749999999994 prints
   0.175047, Rust's 0.175048). Only the cells in LAST_DIGIT; a difference of more
   than one unit, or in any other cell, is a difference."""
+import fnmatch
 import re
 import os
 import sys
@@ -124,7 +126,8 @@ def compare(arm_a, arm_b, case, only=None):
         return None
     fa, fb = files(ra), files(rb)
     if only:
-        fa, fb = fa & set(only), fb & set(only)
+        keep = lambda f: any(fnmatch.fnmatchcase(f, p) for p in only)  # noqa: E731
+        fa, fb = {f for f in fa if keep(f)}, {f for f in fb if keep(f)}
     same, diff, last = 0, [], []
     for rel in sorted(fa & fb):
         a, b = read_norm(os.path.join(ra, rel), ra), read_norm(os.path.join(rb, rel), rb)

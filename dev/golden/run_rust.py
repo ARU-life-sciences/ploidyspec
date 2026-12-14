@@ -25,7 +25,10 @@ TAKES = {"prepare": {"--min-len", "--chrom-regex", "--hap-regex", "--chrom-namin
          "kmers": {"--k", "--threads"},
          "matrix": {"--k", "--threads"},
          "homeologs": {"--fdr-alpha", "--min-effect"},
-         "structure": set()}
+         "structure": set(),
+         "windowed": {"--window-k", "--window", "--step", "--threads"},
+         "windowed-homeologs": {"--window-k", "--window", "--step", "--threads", "--min-segment-bp",
+                                "--map-max-count"}}
 # stages whose command line is only --outdir (no manifest, no common flags)
 OUTDIR_ONLY = {"structure"}
 # files each stage writes, for compare.py --files (matrix's figures are drawn by
@@ -38,7 +41,10 @@ WRITES = {"prepare": ["sequences.tsv", "unplaced.tsv"],
           "homeologs": [f"homeologs/{f}" for f in (
               "homeolog_pairs.tsv", "subgenome_partition.tsv", "subgenome_sets.tsv",
               "homeolog_candidates_ranked.tsv", "ploidy_ancestry_summary.tsv")],
-          "structure": ["structure/pair_synchrony.tsv", "structure/genome_partition.tsv"]}
+          "structure": ["structure/pair_synchrony.tsv", "structure/genome_partition.tsv"],
+          "windowed": ["windowed/*.tsv"],  # patterns allowed (compare.py --files)
+          "windowed-homeologs": ["homeologs/windowed_*.tsv", "homeologs/homeology_map.tsv",
+                                 "homeologs/homeolog_blocks.tsv", "homeologs/homeology_map_summary.tsv"]}
 
 
 def stage_args(args, stage):

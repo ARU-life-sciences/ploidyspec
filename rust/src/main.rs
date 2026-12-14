@@ -2,6 +2,7 @@
 //! reproduce the Python version's outputs byte for byte (dev/golden/, `rust` arm).
 
 mod homeologs;
+mod homeology_map;
 mod kmers;
 mod mash;
 mod matrix;
@@ -11,6 +12,7 @@ mod pycsv;
 mod pynum;
 mod reconcile;
 mod structure;
+mod windowed;
 
 use std::path::PathBuf;
 
@@ -47,6 +49,10 @@ enum Stage {
     Matrix(Common),
     /// candidate ancestral (paleopolyploid) chromosome pairs from the matrix
     Homeologs(Common),
+    /// windowed k-mer divergence between haplotype copies of each chromosome
+    Windowed(Common),
+    /// the homeology map, then windowed tracks along each homeolog pair and controls
+    WindowedHomeologs(Common),
     /// genome partitions and homeolog pair synchrony from the homeologs outputs
     Structure {
         /// species results directory
@@ -100,6 +106,33 @@ struct Common {
     /// accepted for compatibility; the Rust port counts k-mers with mmkt
     #[arg(long)]
     fastk_dir: Option<PathBuf>,
+    /// k-mer size for the windowed tracks
+    #[arg(long, default_value_t = 15)]
+    window_k: usize,
+    /// window size in bp
+    #[arg(long, default_value_t = 250_000)]
+    window: usize,
+    /// step size in bp (default: the window, i.e. tumbling windows)
+    #[arg(long)]
+    step: Option<usize>,
+    /// minimum length of a contiguous split region or homeolog block to count
+    #[arg(long, default_value_t = 2_000_000)]
+    min_segment_bp: i64,
+    /// homeology map: leave out k-mers occurring more than this many times in a chromosome (0 = keep all)
+    #[arg(long, default_value_t = homeology_map::DEFAULT_MAP_MAX_COUNT)]
+    map_max_count: u16,
+    /// windowed-homeologs: only the residual-tetrasomy controls
+    #[arg(long)]
+    controls_only: bool,
+    /// windowed-homeologs: skip the homeology map
+    #[arg(long)]
+    no_homeology_map: bool,
+    /// windowed-homeologs: analyse an existing raw map window table instead of recomputing it
+    #[arg(long)]
+    reuse_map_windows: bool,
+    /// windowed-homeologs: stop after the homeology map
+    #[arg(long)]
+    map_only: bool,
     /// homeologs: Benjamini-Hochberg FDR threshold for a candidate pair
     #[arg(long, default_value_t = 0.05)]
     fdr_alpha: f64,
@@ -151,6 +184,22 @@ fn main() -> Result<()> {
         Stage::Kmers(c) => kmers::kmers(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,
         Stage::Matrix(c) => matrix::matrix(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,
         Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
+        Stage::Windowed(c) => windowed::windowed(&c.outdir, c.window_k, c.window, c.step, threads(c.threads))?,
+        Stage::WindowedHomeologs(c) => windowed::windowed_homeologs(
+            &c.outdir,
+            &windowed::HomeologOptions {
+                window_k: c.window_k,
+                window: c.window,
+                step: c.step,
+                threads: threads(c.threads),
+                min_segment_bp: c.min_segment_bp,
+                map_max_count: c.map_max_count,
+                controls_only: c.controls_only,
+                no_homeology_map: c.no_homeology_map,
+                map_only: c.map_only,
+                reuse_map_windows: c.reuse_map_windows,
+            },
+        )?,
         Stage::Structure { outdir } => structure::structure(&outdir)?,
         Stage::Reconcile { outdir, distance } => {
             let seq_tsv = outdir.join("sequences.tsv");
