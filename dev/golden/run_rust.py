@@ -28,7 +28,10 @@ TAKES = {"prepare": {"--min-len", "--chrom-regex", "--hap-regex", "--chrom-namin
          "structure": set(),
          "windowed": {"--window-k", "--window", "--step", "--threads"},
          "windowed-homeologs": {"--window-k", "--window", "--step", "--threads", "--min-segment-bp",
-                                "--map-max-count"}}
+                                "--map-max-count"},
+         "te-markers": {"--marker-k", "--min-count", "--min-ratio", "--threads"},
+         "te-markers-windowed": {"--marker-k", "--min-ratio", "--window", "--step", "--threads"},
+         "subgenome-report": set()}
 # stages whose command line is only --outdir (no manifest, no common flags)
 OUTDIR_ONLY = {"structure"}
 # files each stage writes, for compare.py --files (matrix's figures are drawn by
@@ -44,7 +47,12 @@ WRITES = {"prepare": ["sequences.tsv", "unplaced.tsv"],
           "structure": ["structure/pair_synchrony.tsv", "structure/genome_partition.tsv"],
           "windowed": ["windowed/*.tsv"],  # patterns allowed (compare.py --files)
           "windowed-homeologs": ["homeologs/windowed_*.tsv", "homeologs/homeology_map.tsv",
-                                 "homeologs/homeolog_blocks.tsv", "homeologs/homeology_map_summary.tsv"]}
+                                 "homeologs/homeolog_blocks.tsv", "homeologs/homeology_map_summary.tsv"],
+          "te-markers": ["subgenomes/te_markers_HAP*x*.tsv", "subgenomes/te_markers_summary.tsv"],
+          "te-markers-windowed": ["subgenomes/te_markers_windowed_*.tsv"],
+          "subgenome-report": [f"subgenomes/{f}.tsv" for f in (
+              "auto_allo_index", "te_marker_fraction_by_lineage", "subgenome_windows_summary",
+              "subgenome_anomalous_windows")]}
 
 
 def stage_args(args, stage):

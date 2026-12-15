@@ -115,7 +115,7 @@ pub struct Sources(HashMap<String, mmft::Indexed>);
 impl Sources {
     /// The sequence's bases and its line width in the source (`samtools faidx`
     /// writes regions at the source's own width, the .fai's line_bases).
-    fn fetch(&mut self, source: &str, seq_id: &str, threads: usize) -> Result<(Vec<u8>, usize)> {
+    pub(crate) fn fetch(&mut self, source: &str, seq_id: &str, threads: usize) -> Result<(Vec<u8>, usize)> {
         if !self.0.contains_key(source) {
             let idx = mmft::Indexed::open_or_build(source, threads)?
                 .ok_or_else(|| anyhow!("{source} cannot be read at random (plain gzip?); run `prepare` again"))?;

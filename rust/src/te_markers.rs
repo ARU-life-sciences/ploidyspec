@@ -1,0 +1,255 @@
+//! `te-markers` and `te-markers-windowed`: differential high-copy k-mer markers
+//! between haplotype copies of each chromosome (subgenomes/te_markers_*.tsv), and
+//! each copy's windows painted by those markers. A port of ploidyspec/te_markers.py
+//! on mmkt:
+//!
+//! - markers: one streaming `mmkt::enrich::enrich_pair` pass per pair of copies
+//!   (both tables merged in k-mer order, never loaded whole) replaces the Python
+//!   version's text dump of every high-copy k-mer of every copy (`Tabex -A -t100`)
+//!   and its set arithmetic. The rule is unchanged, so the markers are the same:
+//!   a count below --min-count reads as 0 (absent from that copy's dump), and a
+//!   k-mer is a marker for a side holding at least --min-ratio x max(other, 1).
+//!   (Classifying by the enrichment score itself would change the markers; that
+//!   is a separate, evaluated change.)
+//! - painting: each window's k-mers counted in memory (`Counter::count_seqs` over
+//!   the window's bases) and the markers looked up, instead of a FastK table and a
+//!   text dump per window; the same k-mers count (mmkt's rules are the ones the
+//!   oracle's FastK replacement used).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+use anyhow::{anyhow, bail, Result};
+
+use crate::kmers::{build_one, ktab_prefix_path, load_sequences, Sources, UnitRow};
+use crate::log;
+use crate::pycsv;
+use crate::windowed::make_windows;
+
+pub const DEFAULT_MARKER_K: usize = 13;
+pub const DEFAULT_MIN_COUNT: u16 = 100;
+pub const DEFAULT_MIN_RATIO: f64 = 2.0;
+
+fn subgenomes_dir(outdir: &Path) -> Result<std::path::PathBuf> {
+    let d = outdir.join("subgenomes");
+    fs::create_dir_all(&d)?;
+    Ok(d)
+}
+
+/// One marker: (kmer, count_a, count_b, side).
+type Marker = (String, u32, u32, char);
+
+/// Markers of one pair from one enrich pass: (markers, n_a, n_b, n_highcopy_a, n_highcopy_b).
+fn pair_markers(a: &mmkt::Table, b: &mmkt::Table, min_count: u16, min_ratio: f64, threads: usize) -> Result<(Vec<Marker>, usize, usize, usize, usize)> {
+    let opts = mmkt::enrich::EnrichOptions { min_max: min_count, min_abs_log2: 0.0, threads, ..Default::default() };
+    let mut buf = Vec::new();
+    mmkt::enrich::enrich_pair(a, b, &opts, &mut buf)?;
+    let text = String::from_utf8(buf)?;
+    let (mut markers, mut na, mut nb, mut hca, mut hcb) = (Vec::new(), 0, 0, 0, 0);
+    let mc = min_count as u32;
+    for line in text.lines().skip(1) {
+        let mut f = line.split('\t');
+        let (Some(kmer), Some(ca), Some(cb)) = (f.next(), f.next(), f.next()) else { bail!("enrich: bad line {line:?}") };
+        let (ca, cb): (u32, u32) = (ca.parse()?, cb.parse()?);
+        // what the per-copy dumps of k-mers >= min_count held
+        let (ca, cb) = (if ca >= mc { ca } else { 0 }, if cb >= mc { cb } else { 0 });
+        hca += (ca > 0) as usize;
+        hcb += (cb > 0) as usize;
+        let side = if ca as f64 >= min_ratio * cb.max(1) as f64 {
+            na += 1;
+            'a'
+        } else if cb as f64 >= min_ratio * ca.max(1) as f64 {
+            nb += 1;
+            'b'
+        } else {
+            continue;
+        };
+        markers.push((kmer.to_ascii_lowercase(), ca, cb, side));
+    }
+    Ok((markers, na, nb, hca, hcb))
+}
+
+pub fn te_markers(outdir: &Path, marker_k: usize, min_count: u16, min_ratio: f64, threads: usize) -> Result<()> {
+    let seq_tsv = outdir.join("sequences.tsv");
+    if !seq_tsv.exists() {
+        bail!("{} not found -- run the `prepare` and `kmers` stages first", seq_tsv.display());
+    }
+    let units = load_sequences(&seq_tsv)?;
+    let mut groups: BTreeMap<i64, Vec<UnitRow>> = BTreeMap::new();
+    for u in units {
+        groups.entry(u["chrom"].trim().parse()?).or_default().push(u);
+    }
+    if groups.values().all(|g| g.len() < 2) {
+        log(&format!(
+            "no chromosome number has >=2 haplotype-copy units (found {} chromosome numbers, all single-copy) -- nothing \
+             to compare, te-markers needs at least 2 haplotype-scale assemblies of the same individual; writing an empty \
+             te_markers_summary.tsv",
+            groups.len()
+        ));
+    }
+    let sdir = subgenomes_dir(outdir)?;
+    let mut sources = Sources::default();
+    let mut summary = pycsv::row(&["unit_a", "unit_b", "chrom", "n_markers_a", "n_markers_b", "n_highcopy_a", "n_highcopy_b"]);
+    for (chrom, group) in &groups {
+        let mut group = group.clone();
+        group.sort_by(|a, b| a["hap"].cmp(&b["hap"]));
+        if group.len() < 2 {
+            continue;
+        }
+        log(&format!("chr{chrom:02}: building marker-k={marker_k} tables for {} units", group.len()));
+        for u in &group {
+            build_one(&mut sources, u, marker_k, outdir, threads)?;
+        }
+        let tables = group
+            .iter()
+            .map(|u| mmkt::Table::open(ktab_prefix_path(outdir, &u["unit_id"], marker_k)))
+            .collect::<Result<Vec<_>, _>>()?;
+        for i in 0..group.len() {
+            for j in (i + 1)..group.len() {
+                let (ua, ub) = (&group[i]["unit_id"], &group[j]["unit_id"]);
+                let (mut markers, na, nb, hca, hcb) = pair_markers(&tables[i], &tables[j], min_count, min_ratio, threads)?;
+                // sorted by -max(count_a, count_b), then k-mer (te_markers.write_markers_tsv)
+                markers.sort_by(|x, y| (std::cmp::Reverse(x.1.max(x.2)), &x.0).cmp(&(std::cmp::Reverse(y.1.max(y.2)), &y.0)));
+                let mut text = pycsv::row(&["kmer", "count_a", "count_b", "assigned"]);
+                for (kmer, ca, cb, side) in &markers {
+                    text.push_str(&pycsv::row(&[kmer.clone(), ca.to_string(), cb.to_string(), side.to_string()]));
+                }
+                fs::write(sdir.join(format!("te_markers_{ua}x{ub}.tsv")), text)?;
+                log(&format!("  {ua} x {ub}: {na} markers favoring {ua}, {nb} favoring {ub}"));
+                summary.push_str(&pycsv::row(&[
+                    ua.clone(),
+                    ub.clone(),
+                    format!("chr{chrom:02}"),
+                    na.to_string(),
+                    nb.to_string(),
+                    hca.to_string(),
+                    hcb.to_string(),
+                ]));
+            }
+        }
+    }
+    fs::write(sdir.join("te_markers_summary.tsv"), summary)?;
+    log(&format!("wrote te_markers_<unit_a>x<unit_b>.tsv per same-chromosome haplotype pair and te_markers_summary.tsv in {}", sdir.display()));
+    Ok(())
+}
+
+fn classify_window(a: usize, b: usize, min_ratio: f64) -> &'static str {
+    if a == 0 && b == 0 {
+        "none"
+    } else if a as f64 >= min_ratio * b.max(1) as f64 {
+        "a"
+    } else if b as f64 >= min_ratio * a.max(1) as f64 {
+        "b"
+    } else {
+        "ambiguous"
+    }
+}
+
+pub fn te_markers_windowed(outdir: &Path, marker_k: usize, min_ratio: f64, window: usize, step: Option<usize>, threads: usize) -> Result<()> {
+    let seq_tsv = outdir.join("sequences.tsv");
+    if !seq_tsv.exists() {
+        bail!("{} not found -- run the `prepare` and `kmers` stages first", seq_tsv.display());
+    }
+    let sdir = subgenomes_dir(outdir)?;
+    let summary_path = sdir.join("te_markers_summary.tsv");
+    if !summary_path.exists() {
+        bail!("{} not found -- run the `te-markers` stage first", summary_path.display());
+    }
+    let step = step.unwrap_or(window);
+    let units: HashMap<String, UnitRow> = load_sequences(&seq_tsv)?.into_iter().map(|u| (u["unit_id"].clone(), u)).collect();
+    let counter = mmkt::Counter::new(marker_k)?.threads(threads);
+    let mut sources = Sources::default();
+    for row in pycsv::dict_rows(&fs::read_to_string(&summary_path)?) {
+        let (ua, ub) = (&row["unit_a"], &row["unit_b"]);
+        let text = fs::read_to_string(sdir.join(format!("te_markers_{ua}x{ub}.tsv")))?;
+        let (mut a_set, mut b_set) = (HashSet::new(), HashSet::new());
+        for r in pycsv::dict_rows(&text) {
+            if r["assigned"] == "a" { &mut a_set } else { &mut b_set }.insert(r["kmer"].clone());
+        }
+        if a_set.is_empty() && b_set.is_empty() {
+            log(&format!("{ua} x {ub}: no markers -- skipping windowed painting"));
+            continue;
+        }
+        log(&format!("{ua} x {ub}: painting windows against {} A-markers, {} B-markers", a_set.len(), b_set.len()));
+        // one k-mer set for the pair; each list position's side
+        let mut all = String::new();
+        for k in a_set.iter().chain(b_set.iter()) {
+            all.push_str(k);
+            all.push('\n');
+        }
+        let list = mmkt::list::KmerList::parse(all.as_bytes(), "markers", &mmkt::list::ListOptions { k: Some(marker_k), ..Default::default() })?;
+        let markers: Vec<(mmkt::Kmer, u8)> = list
+            .iter()
+            .map(|(kmer, _)| {
+                let s = kmer.to_string().to_ascii_lowercase();
+                if a_set.contains(&s) {
+                    Ok((kmer, b'a'))
+                } else if b_set.contains(&s) {
+                    Ok((kmer, b'b'))
+                } else {
+                    Err(anyhow!("marker {s} not found in the marker sets (not canonical?)"))
+                }
+            })
+            .collect::<Result<_>>()?;
+        let mut rows: Vec<(String, i64, i64, usize, usize, &'static str)> = Vec::new();
+        for uid in [ua, ub] {
+            let u = units.get(uid).ok_or_else(|| anyhow!("{uid} not in sequences.tsv"))?;
+            let seq = sources.fetch(&u["source"], &u["seq_id"], threads)?.0;
+            let len: i64 = u["length"].trim().parse()?;
+            let windows = make_windows(len, window as i64, step as i64);
+            let (mut n_a, mut n_b) = (0, 0);
+            for (s, e) in windows {
+                // the window's k-mers, counted in memory (mmkt 0.2; 0.3 adds
+                // Counter::count_set_seqs, which counts only the markers)
+                let counts = counter.count_seqs([&seq[(s - 1) as usize..e as usize]])?;
+                let (mut ah, mut bh) = (0, 0);
+                for &(kmer, sd) in &markers {
+                    if counts.get(kmer).is_some() {
+                        if sd == b'a' {
+                            ah += 1
+                        } else {
+                            bh += 1
+                        }
+                    }
+                }
+                let assigned = classify_window(ah, bh, min_ratio);
+                n_a += (assigned == "a") as usize;
+                n_b += (assigned == "b") as usize;
+                rows.push((uid.clone(), s, e, ah, bh, assigned));
+            }
+            let n = rows.iter().filter(|r| &r.0 == uid).count();
+            log(&format!("  {uid}: {n_a}/{n} windows assigned 'a', {n_b}/{n} assigned 'b'"));
+        }
+        rows.sort_by(|x, y| (&x.0, x.1).cmp(&(&y.0, y.1)));
+        let frac = |h: usize, n: usize| if n > 0 { h as f64 / n as f64 } else { 0.0 };
+        let mut text = pycsv::row(&["unit", "win_start", "win_end", "a_hits", "b_hits", "a_frac", "b_frac", "assigned"]);
+        for (unit, s, e, ah, bh, assigned) in &rows {
+            text.push_str(&pycsv::row(&[
+                unit.clone(),
+                s.to_string(),
+                e.to_string(),
+                ah.to_string(),
+                bh.to_string(),
+                format!("{:.4}", frac(*ah, a_set.len())),
+                format!("{:.4}", frac(*bh, b_set.len())),
+                assigned.to_string(),
+            ]));
+        }
+        fs::write(sdir.join(format!("te_markers_windowed_{ua}x{ub}.tsv")), text)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_classify_like_python() {
+        assert_eq!(classify_window(0, 0, 2.0), "none");
+        assert_eq!(classify_window(2, 0, 2.0), "a");
+        assert_eq!(classify_window(1, 0, 2.0), "ambiguous"); // 1 < 2 * max(0, 1)
+        assert_eq!(classify_window(3, 6, 2.0), "b");
+    }
+}

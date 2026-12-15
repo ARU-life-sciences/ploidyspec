@@ -12,6 +12,8 @@ mod pycsv;
 mod pynum;
 mod reconcile;
 mod structure;
+mod subgenome_report;
+mod te_markers;
 mod windowed;
 
 use std::path::PathBuf;
@@ -53,6 +55,12 @@ enum Stage {
     Windowed(Common),
     /// the homeology map, then windowed tracks along each homeolog pair and controls
     WindowedHomeologs(Common),
+    /// differential high-copy (TE-like) k-mer markers between haplotype copies
+    TeMarkers(Common),
+    /// paint each copy's windows by the te-markers markers
+    TeMarkersWindowed(Common),
+    /// auto/allo index and TE-marker split by lineage from the te-markers outputs
+    SubgenomeReport(Common),
     /// genome partitions and homeolog pair synchrony from the homeologs outputs
     Structure {
         /// species results directory
@@ -133,6 +141,15 @@ struct Common {
     /// windowed-homeologs: stop after the homeology map
     #[arg(long)]
     map_only: bool,
+    /// te-markers: k-mer size for the markers
+    #[arg(long, default_value_t = te_markers::DEFAULT_MARKER_K)]
+    marker_k: usize,
+    /// te-markers: a k-mer is high-copy at this count or more
+    #[arg(long, default_value_t = te_markers::DEFAULT_MIN_COUNT)]
+    min_count: u16,
+    /// te-markers: a marker's count is at least this times the other copy's
+    #[arg(long, default_value_t = te_markers::DEFAULT_MIN_RATIO)]
+    min_ratio: f64,
     /// homeologs: Benjamini-Hochberg FDR threshold for a candidate pair
     #[arg(long, default_value_t = 0.05)]
     fdr_alpha: f64,
@@ -185,6 +202,11 @@ fn main() -> Result<()> {
         Stage::Matrix(c) => matrix::matrix(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,
         Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
         Stage::Windowed(c) => windowed::windowed(&c.outdir, c.window_k, c.window, c.step, threads(c.threads))?,
+        Stage::SubgenomeReport(c) => subgenome_report::subgenome_report(&c.outdir)?,
+        Stage::TeMarkers(c) => te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, threads(c.threads))?,
+        Stage::TeMarkersWindowed(c) => {
+            te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, threads(c.threads))?
+        }
         Stage::WindowedHomeologs(c) => windowed::windowed_homeologs(
             &c.outdir,
             &windowed::HomeologOptions {

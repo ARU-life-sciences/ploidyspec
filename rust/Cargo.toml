@@ -22,6 +22,9 @@ mmkt = { version = "0.2", default-features = false }
 # exact rational arithmetic for Python's statistics.mean / pstdev (src/pynum.rs)
 num-bigint = "0.4"
 num-traits = "0.2"
+# C zlib (bundled, built static): window compression ratios must match Python's
+# zlib.compress(data, 1) byte for byte, which a pure-Rust deflate does not
+libz-sys = { version = "1", features = ["static"] }
 
 [profile.release]
 lto = "thin"

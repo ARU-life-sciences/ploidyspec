@@ -153,6 +153,25 @@ pub fn pstdev(xs: &[f64]) -> f64 {
     float_sqrt_of_frac(&num, &den)
 }
 
+/// statistics.stdev of floats (sample: sum of squares over n - 1, correctly rounded sqrt).
+pub fn stdev(xs: &[f64]) -> f64 {
+    assert!(xs.len() >= 2, "stdev requires at least two data points");
+    let n = xs.len();
+    let terms: Vec<(i64, i32)> = xs.iter().map(|&x| decompose(x)).collect();
+    let emin = terms.iter().filter(|t| t.0 != 0).map(|t| t.1).min().unwrap_or(0);
+    let ints: Vec<BigInt> = terms
+        .iter()
+        .map(|&(m, e)| if m == 0 { BigInt::zero() } else { BigInt::from(m) << ((e - emin) as u64) })
+        .collect();
+    let sx: BigInt = ints.iter().sum();
+    let sxx: BigInt = ints.iter().map(|v| v * v).sum();
+    // ssd = (n*sxx - sx^2) / n; mss = ssd / (n - 1)
+    let num = (BigInt::from(n) * sxx - &sx * &sx).magnitude().clone();
+    let den = BigUint::from(n) * BigUint::from(n - 1);
+    let (num, den) = if emin >= 0 { (num << (2 * emin) as u64, den) } else { (num, den << (-2 * emin) as u64) };
+    float_sqrt_of_frac(&num, &den)
+}
+
 /// sqrt(n / m) correctly rounded (statistics._float_sqrt_of_frac).
 fn float_sqrt_of_frac(n: &BigUint, m: &BigUint) -> f64 {
     if n.is_zero() {
@@ -334,6 +353,23 @@ pub fn fmt_f(x: f64, prec: usize) -> String {
     }
 }
 
+// ---------- zlib ----------
+
+/// len(zlib.compress(data, 1)) / max(len(data), 1): CPython's zlib.compress is
+/// deflateInit(level) and one Z_FINISH deflate, which is zlib's compress2.
+pub fn zlib_ratio_level1(data: &[u8]) -> f64 {
+    zlib_len_level1(data) as f64 / data.len().max(1) as f64
+}
+
+/// len(zlib.compress(data, 1))
+pub fn zlib_len_level1(data: &[u8]) -> usize {
+    let mut out_len = unsafe { libz_sys::compressBound(data.len() as libz_sys::uLong) };
+    let mut out = vec![0u8; out_len as usize];
+    let rc = unsafe { libz_sys::compress2(out.as_mut_ptr(), &mut out_len, data.as_ptr(), data.len() as libz_sys::uLong, 1) };
+    assert_eq!(rc, libz_sys::Z_OK, "zlib compress2 failed");
+    out_len as usize
+}
+
 // ---------- random.Random ----------
 
 /// Python's random.Random (MT19937): seed(int), random(), shuffle().
@@ -446,6 +482,38 @@ impl PyRandom {
         r
     }
 
+    /// random.sample(range(n), k): the sampled values in draw order (Python 3.12:
+    /// a pool for small n, else rejection against the values already drawn).
+    pub fn sample_range(&mut self, n: usize, k: usize) -> Vec<usize> {
+        assert!(k <= n, "Sample larger than population or is negative");
+        // setsize = 21 (+ 4 ** ceil(log(3k, 4)) when k > 5); math.log(x, 4) is log(x) / log(4)
+        let mut setsize: u128 = 21;
+        if k > 5 {
+            let e = (((k * 3) as f64).ln() / 4f64.ln()).ceil() as u32;
+            setsize += 4u128.pow(e);
+        }
+        let mut result = Vec::with_capacity(k);
+        if n as u128 <= setsize {
+            let mut pool: Vec<usize> = (0..n).collect();
+            for i in 0..k {
+                let j = self.randbelow((n - i) as u32) as usize;
+                result.push(pool[j]);
+                pool[j] = pool[n - i - 1];
+            }
+        } else {
+            let mut selected = std::collections::HashSet::new();
+            for _ in 0..k {
+                let mut j = self.randbelow(n as u32) as usize;
+                while selected.contains(&j) {
+                    j = self.randbelow(n as u32) as usize;
+                }
+                selected.insert(j);
+                result.push(j);
+            }
+        }
+        result
+    }
+
     /// random.shuffle(x)
     pub fn shuffle<T>(&mut self, x: &mut [T]) {
         for i in (1..x.len()).rev() {
@@ -461,6 +529,41 @@ mod tests {
 
     fn f(s: &str) -> f64 {
         s.parse().unwrap()
+    }
+
+    /// The test sequence make_pynum_vectors.py's test_seq writes: kind 0 random
+    /// ACGT, 1 a short unit repeated, 2 random with every 1 kb a 300 bp copy of
+    /// earlier sequence (an LCG both sides share).
+    fn test_seq(seed: u64, len: usize, kind: usize) -> Vec<u8> {
+        let mut x = seed;
+        let mut next = move || {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            b"ACGT"[(x >> 62) as usize]
+        };
+        let mut s: Vec<u8> = Vec::with_capacity(len);
+        match kind {
+            1 => {
+                let unit: Vec<u8> = (0..37).map(|_| next()).collect();
+                while s.len() < len {
+                    s.push(unit[s.len() % unit.len()]);
+                }
+            }
+            2 => {
+                while s.len() < len {
+                    if s.len() >= 2000 && s.len() % 1000 == 0 {
+                        let from = s.len() - 1700;
+                        for i in 0..300 {
+                            s.push(s[from + i]);
+                        }
+                    } else {
+                        s.push(next());
+                    }
+                }
+                s.truncate(len);
+            }
+            _ => s.extend((0..len).map(|_| next())),
+        }
+        s
     }
 
     /// tests/data/pynum_vectors.tsv: KIND <tab> INPUT <tab> EXPECTED, written by
@@ -490,6 +593,19 @@ mod tests {
                         PyNum::Int(i) => i.to_string(),
                         PyNum::Float(x) => format!("{x:?}"),
                     }
+                }
+                "stdev" => format!("{:?}", stdev(&xs)),
+                "sample" => {
+                    let (seed, n, k) = {
+                        let v: Vec<usize> = input.split(',').map(|x| x.parse().unwrap()).collect();
+                        (v[0] as u64, v[1], v[2])
+                    };
+                    let mut r = PyRandom::new(seed);
+                    r.sample_range(n, k).iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+                }
+                "zlib" => {
+                    let v: Vec<usize> = input.split(',').map(|x| x.parse().unwrap()).collect();
+                    zlib_len_level1(&test_seq(v[0] as u64, v[1], v[2])).to_string()
                 }
                 "g6" => fmt_g(xs[0], 6),
                 "g4" => fmt_g(xs[0], 4),
