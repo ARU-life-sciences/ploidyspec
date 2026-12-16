@@ -55,14 +55,14 @@ fn window_informative(valid: u64, s: i64, e: i64, max_count: u16) -> bool {
 }
 
 /// (containment, distance): c = min(shared / total, 1), -ln(c)/k, 1.0 when nothing is shared.
-fn containment_distance(shared: u64, total: u64, k: usize) -> (f64, f64) {
+pub fn containment_distance(shared: u64, total: u64, k: usize) -> (f64, f64) {
     let c = (shared as f64 / total as f64).min(1.0);
     (c, if c > 0.0 { -c.ln() / k as f64 } else { 1.0 })
 }
 
 /// {(start, end) 1-based: counts per table} for the one sequence in `fasta`
 /// against `prefixes` (mmkt windows: presence, or at most max_count copies).
-fn mmkt_windows(fasta: &Path, prefixes: &[PathBuf], window: usize, step: usize, max_count: u16, threads: usize) -> Result<HashMap<(i64, i64), Vec<u64>>> {
+pub(crate) fn mmkt_windows(fasta: &Path, prefixes: &[PathBuf], window: usize, step: usize, max_count: u16, threads: usize) -> Result<HashMap<(i64, i64), Vec<u64>>> {
     let tables = prefixes
         .iter()
         .enumerate()

@@ -35,7 +35,11 @@ TAKES = {"prepare": {"--min-len", "--chrom-regex", "--hap-regex", "--chrom-namin
          "te-subgenomes": {"--te-k", "--min-high", "--ratio", "--max-kmers", "--null", "--max-k", "--te-window",
                            "--llr", "--min-run", "--seed", "--k-tolerance", "--min-consistent", "--min-agree",
                            "--min-agree-sets", "--confound-frac", "--confound-ratio", "--hap-split-max",
-                           "--min-hap-pairs", "--threads"}}
+                           "--min-hap-pairs", "--threads"},
+         "rediploidization": {"--k", "--min-len", "--threads", "--long-ratio", "--orphan-min-frac", "--containment-z",
+                              "--sibling-excess", "--partition-z", "--dist-split", "--te-split", "--window-split",
+                              "--ibd-ratio", "--min-segment-bp", "--residual-ratio", "--residual-homeolog-frac",
+                              "--residual-min-run", "--window", "--window-k"}}
 # stages whose command line is only --outdir (no manifest, no common flags)
 OUTDIR_ONLY = {"structure"}
 # files each stage writes, for compare.py --files (matrix's figures are drawn by
@@ -57,7 +61,8 @@ WRITES = {"prepare": ["sequences.tsv", "unplaced.tsv"],
           "subgenome-report": [f"subgenomes/{f}.tsv" for f in (
               "auto_allo_index", "te_marker_fraction_by_lineage", "subgenome_windows_summary",
               "subgenome_anomalous_windows")],
-          "te-subgenomes": ["te_subgenomes/*.tsv", "te_subgenomes_blocks/*.tsv"]}
+          "te-subgenomes": ["te_subgenomes/*.tsv", "te_subgenomes_blocks/*.tsv"],
+          "rediploidization": ["rediploidization/*.tsv", "windowed/window_complexity.tsv"]}
 
 
 def stage_args(args, stage):
@@ -91,6 +96,8 @@ def main(stages, names, python=False, keep=False):
                 cmd = prog + [stage, "--outdir", out]
             else:
                 cmd = prog + [stage, "--manifest", manifest, "--outdir", out] + stage_args(args, stage)
+            if not python and os.environ.get("RUST_EXTRA"):  # extra flags for the Rust stage, e.g. --seed 2
+                cmd += os.environ["RUST_EXTRA"].split()
             if python and stage not in OUTDIR_ONLY:  # the Python version resolves FastK even for stages that do not use it
                 cmd += ["--fastk-dir", os.path.join(GOLDEN, "bin", "mmkt020_compat")]
             with open(os.path.join(GOLDEN, "runs", arm, f"{case}.{stage}.log"), "w") as log:
