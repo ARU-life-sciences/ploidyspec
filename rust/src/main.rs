@@ -1,6 +1,7 @@
 //! ploidyspec, Rust port (in progress). Stages are ported one at a time and must
 //! reproduce the Python version's outputs byte for byte (dev/golden/, `rust` arm).
 
+mod hclust;
 mod homeologs;
 mod homeology_map;
 mod kmers;
@@ -14,6 +15,7 @@ mod reconcile;
 mod structure;
 mod subgenome_report;
 mod te_markers;
+mod te_subgenomes;
 mod windowed;
 
 use std::path::PathBuf;
@@ -61,6 +63,8 @@ enum Stage {
     TeMarkersWindowed(Common),
     /// auto/allo index and TE-marker split by lineage from the te-markers outputs
     SubgenomeReport(Common),
+    /// subgenome-specific repeat k-mers across homeologous sets, with a shuffle null and painting
+    TeSubgenomes(Common),
     /// genome partitions and homeolog pair synchrony from the homeologs outputs
     Structure {
         /// species results directory
@@ -150,6 +154,63 @@ struct Common {
     /// te-markers: a marker's count is at least this times the other copy's
     #[arg(long, default_value_t = te_markers::DEFAULT_MIN_RATIO)]
     min_ratio: f64,
+    /// te-subgenomes: k-mer size for the repeat k-mers (<= 16)
+    #[arg(long, default_value_t = 15)]
+    te_k: usize,
+    /// te-subgenomes: occurrences a copy needs to count as high for a k-mer
+    #[arg(long, default_value_t = 20)]
+    min_high: u32,
+    /// te-subgenomes: density ratio between high and low copies
+    #[arg(long, default_value_t = 10.0)]
+    ratio: f64,
+    /// te-subgenomes: multi-set k-mers kept for clustering and the null
+    #[arg(long, default_value_t = 300_000)]
+    max_kmers: usize,
+    /// te-subgenomes: shuffles
+    #[arg(long, default_value_t = 200)]
+    null: usize,
+    /// te-subgenomes: most clusters tried
+    #[arg(long, default_value_t = 4)]
+    max_k: usize,
+    /// te-subgenomes: painting window in bp
+    #[arg(long, default_value_t = 500_000)]
+    te_window: usize,
+    /// te-subgenomes: nats between best and second cluster
+    #[arg(long, default_value_t = 5.0)]
+    llr: f64,
+    /// te-subgenomes: windows in a foreign run reported in foreign_segments.tsv
+    #[arg(long, default_value_t = 3)]
+    min_run: usize,
+    /// te-subgenomes: seed of this port's own generator (subsample and null)
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// te-subgenomes: no painting
+    #[arg(long)]
+    no_paint: bool,
+    /// te-subgenomes: k = the smallest k whose consistent fraction is >= this times the best
+    #[arg(long, default_value_t = 0.9)]
+    k_tolerance: f64,
+    /// te-subgenomes: call threshold on the consistent fraction
+    #[arg(long, default_value_t = 0.15)]
+    min_consistent: f64,
+    /// te-subgenomes: fraction of informative chromosomes whose TE split must match the distance split
+    #[arg(long, default_value_t = 2.0 / 3.0)]
+    min_agree: f64,
+    /// te-subgenomes: informative chromosomes/sets needed for the distance check
+    #[arg(long, default_value_t = 5)]
+    min_agree_sets: usize,
+    /// te-subgenomes: length-confound share of split cross-number sets
+    #[arg(long, default_value_t = 0.8)]
+    confound_frac: f64,
+    /// te-subgenomes: length-confound median length ratio
+    #[arg(long, default_value_t = 1.5)]
+    confound_ratio: f64,
+    /// te-subgenomes: haplotype guard, largest share of haplotype pairs split
+    #[arg(long, default_value_t = 0.25)]
+    hap_split_max: f64,
+    /// te-subgenomes: haplotype pairs needed before the guard applies
+    #[arg(long, default_value_t = 5)]
+    min_hap_pairs: usize,
     /// homeologs: Benjamini-Hochberg FDR threshold for a candidate pair
     #[arg(long, default_value_t = 0.05)]
     fdr_alpha: f64,
@@ -203,6 +264,32 @@ fn main() -> Result<()> {
         Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
         Stage::Windowed(c) => windowed::windowed(&c.outdir, c.window_k, c.window, c.step, threads(c.threads))?,
         Stage::SubgenomeReport(c) => subgenome_report::subgenome_report(&c.outdir)?,
+        Stage::TeSubgenomes(c) => te_subgenomes::te_subgenomes(
+            &c.outdir,
+            &te_subgenomes::Opts {
+                k: c.te_k,
+                min_high: c.min_high,
+                ratio: c.ratio,
+                max_kmers: c.max_kmers,
+                null: c.null,
+                max_k: c.max_k,
+                window: c.te_window,
+                llr: c.llr,
+                min_run: c.min_run,
+                seed: c.seed,
+                blocks: false,
+                no_paint: c.no_paint,
+                k_tolerance: c.k_tolerance,
+                min_consistent: c.min_consistent,
+                min_agree: c.min_agree,
+                min_agree_sets: c.min_agree_sets,
+                confound_frac: c.confound_frac,
+                confound_ratio: c.confound_ratio,
+                hap_split_max: c.hap_split_max,
+                min_hap_pairs: c.min_hap_pairs,
+                threads: threads(c.threads),
+            },
+        )?,
         Stage::TeMarkers(c) => te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, threads(c.threads))?,
         Stage::TeMarkersWindowed(c) => {
             te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, threads(c.threads))?

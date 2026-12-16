@@ -31,7 +31,11 @@ TAKES = {"prepare": {"--min-len", "--chrom-regex", "--hap-regex", "--chrom-namin
                                 "--map-max-count"},
          "te-markers": {"--marker-k", "--min-count", "--min-ratio", "--threads"},
          "te-markers-windowed": {"--marker-k", "--min-ratio", "--window", "--step", "--threads"},
-         "subgenome-report": set()}
+         "subgenome-report": set(),
+         "te-subgenomes": {"--te-k", "--min-high", "--ratio", "--max-kmers", "--null", "--max-k", "--te-window",
+                           "--llr", "--min-run", "--seed", "--k-tolerance", "--min-consistent", "--min-agree",
+                           "--min-agree-sets", "--confound-frac", "--confound-ratio", "--hap-split-max",
+                           "--min-hap-pairs", "--threads"}}
 # stages whose command line is only --outdir (no manifest, no common flags)
 OUTDIR_ONLY = {"structure"}
 # files each stage writes, for compare.py --files (matrix's figures are drawn by
@@ -52,7 +56,8 @@ WRITES = {"prepare": ["sequences.tsv", "unplaced.tsv"],
           "te-markers-windowed": ["subgenomes/te_markers_windowed_*.tsv"],
           "subgenome-report": [f"subgenomes/{f}.tsv" for f in (
               "auto_allo_index", "te_marker_fraction_by_lineage", "subgenome_windows_summary",
-              "subgenome_anomalous_windows")]}
+              "subgenome_anomalous_windows")],
+          "te-subgenomes": ["te_subgenomes/*.tsv", "te_subgenomes_blocks/*.tsv"]}
 
 
 def stage_args(args, stage):
