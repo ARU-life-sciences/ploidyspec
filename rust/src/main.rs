@@ -8,15 +8,18 @@ mod kmers;
 mod mash;
 mod matrix;
 mod omap;
+mod panel;
 mod prepare;
 mod pycsv;
 #[allow(dead_code)] // random() is for later stages
 mod pynum;
 mod reconcile;
+mod report;
 mod redip_lineages;
 mod rediploidization;
 mod residual;
 mod structure;
+mod summary;
 mod subgenome_report;
 mod te_markers;
 mod te_subgenomes;
@@ -71,6 +74,30 @@ enum Stage {
     TeSubgenomes(Common),
     /// fusions, lineages, ancient pairing and residual tetrasomy per chromosome
     Rediploidization(Common),
+    /// plain-language answers to the four questions (summary.tsv, summary.md)
+    Summary {
+        /// species results directory
+        #[arg(long)]
+        outdir: PathBuf,
+    },
+    /// self-contained HTML report for one species, from whatever stages have run
+    Report {
+        /// species results directory
+        #[arg(long)]
+        outdir: PathBuf,
+    },
+    /// cross-species tables from a results directory
+    Panel {
+        /// directory with one subdirectory per species
+        #[arg(long)]
+        results: PathBuf,
+        /// where to write the panel tables
+        #[arg(long)]
+        outdir: PathBuf,
+        /// species categories (for the PCA figure, drawn by the Python version)
+        #[arg(long)]
+        categories: Option<PathBuf>,
+    },
     /// genome partitions and homeolog pair synchrony from the homeologs outputs
     Structure {
         /// species results directory
@@ -308,6 +335,9 @@ fn main() -> Result<()> {
         Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
         Stage::Windowed(c) => windowed::windowed(&c.outdir, c.window_k, c.window, c.step, threads(c.threads))?,
         Stage::SubgenomeReport(c) => subgenome_report::subgenome_report(&c.outdir)?,
+        Stage::Summary { outdir } => summary::summary(&outdir)?,
+        Stage::Report { outdir } => report::report(&outdir)?,
+        Stage::Panel { results, outdir, categories: _ } => panel::panel(&results, &outdir)?,
         Stage::Rediploidization(c) => rediploidization::rediploidization(
             &c.outdir,
             &kmers::parse_k_list(&c.k)?,

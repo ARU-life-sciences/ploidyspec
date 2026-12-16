@@ -57,7 +57,7 @@ inputs: Python runs it in runs/pystage/CASE, Rust in a plain copy of that dir
 taken just before (runs/rust_s/CASE), so a stage is never judged on an earlier
 stage's last-digit differences.
 
-Status of the Rust port (rust/, 7f94bad, 2026-12-14). Stage by stage on shared
+Status of the Rust port (rust/, 2026-12-16; every stage but `all`, `plots` and `clean`). Stage by stage on shared
 inputs (stage_shared.sh, matrix_species.sh), then end to end from scratch
 (e2e_compare.sh: RUST_ARM=rust_e2e vs the oracle, PY_ARM=pyslice for the species):
 
@@ -68,6 +68,24 @@ inputs (stage_shared.sh, matrix_species.sh), then end to end from scratch
 | matrix (incl. label reconciliation) | identical; fuzzer 12,000 panels, 0 differences | identical |
 | homeologs (incl. subgenome_sets) | identical but 1 last-digit cell (LAST_DIGIT) | identical |
 | structure | identical | identical |
+| windowed | 109/109 identical | 106/106 identical |
+| windowed-homeologs | 87/87 identical | 67/67 identical |
+| te-markers (mmkt enrich) | 248/248 identical | 464/464 identical |
+| te-markers-windowed | 236/236 identical | ddLepDrab1 96/96, OncMaso1 33/33 identical |
+| subgenome-report | 27/27 identical | (same run) |
+| te-subgenomes | chosen calls 34/34 runs identical; every file but the null columns of summary.tsv identical (te_compare.py: the Rust null has its own RNG and 1,000 shuffles) | |
+| rediploidization | 58/58 identical | 31/31 identical |
+| summary, report | 33/33 identical | 18/18 identical; 88 panel species (results repo) 264/264 identical |
+| panel | the 17 cases: 7/7 tables identical | 88 panel species: 7/7 tables identical (352 answers) |
+
+The later stages were tested on a copy of the oracle's full run with the stage's own
+outputs deleted (`STAGE=X stage_oracle.sh CASE ...`), so each reads the oracle's earlier
+outputs. `late_stages.sh` checks summary, report and panel, which only read tables and
+plots: on the oracle's cases, on node-local copies of the 88 panel species in
+ploidyspec-results (Python and Rust each run summary and report on their own copy),
+and the panel over both. The Rust panel writes every panel table but
+poly_space_loadings.tsv, which comes from the PCA behind the figure and stays in the
+Python version with the figures.
 
 End to end against the oracle's full pipeline: sims 154/155 files identical + that
 1 cell; species 90/90 identical (also 90/90 against the oracle's Python run of just

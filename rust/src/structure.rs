@@ -33,7 +33,8 @@ fn depths(outdir: &Path) -> Option<Vec<f64>> {
     Some(rows.iter().filter_map(|r| r.get("mean_distance").filter(|v| !v.is_empty())).map(|v| v.parse().unwrap()).collect())
 }
 
-fn pair_synchrony(outdir: &Path, species: &str) -> Vec<String> {
+/// The pair_synchrony.tsv row (also the panel's, when the stage has not run).
+pub fn pair_synchrony_row(outdir: &Path, species: &str) -> Vec<String> {
     let d = depths(outdir);
     let n = d.as_ref().map_or(0, |v| v.len());
     let cv = d.as_ref().filter(|v| v.len() >= 2).and_then(|v| {
@@ -148,33 +149,40 @@ fn analyze(dist: &Dist, chroms: &[i64]) -> Vec<Partition> {
     results
 }
 
-pub fn structure(outdir: &Path) -> Result<()> {
-    let species = outdir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let sdir = outdir.join("structure");
-    fs::create_dir_all(&sdir)?;
-    fs::create_dir_all(outdir.join("homeologs"))?; // as homeologs_dir() does in the Python version
-    let mut text = pycsv::row(&["species", "n_accepted_pairs", "pair_depth_median", "pair_depth_cv"]);
-    text.push_str(&pycsv::row(&pair_synchrony(outdir, &species)));
-    fs::write(sdir.join("pair_synchrony.tsv"), text)?;
-
-    let mut text = pycsv::row(&["species", "k", "group_sizes", "separation_ratio", "null_mean_ratio", "z_score", "groups"]);
-    let mut n = 0;
-    if let Some((dist, chroms)) = load_chrom_distance_matrix(outdir) {
-        for p in analyze(&dist, &chroms) {
-            if p.z.abs() < MIN_Z {
-                continue;
-            }
-            n += 1;
-            text.push_str(&pycsv::row(&[
-                species.clone(),
+/// genome_partition.tsv rows: partitions with |z| >= MIN_Z, strongest first.
+pub fn partition_rows(outdir: &Path, species: &str) -> Vec<Vec<String>> {
+    let Some((dist, chroms)) = load_chrom_distance_matrix(outdir) else { return Vec::new() };
+    analyze(&dist, &chroms)
+        .into_iter()
+        .filter(|p| p.z.abs() >= MIN_Z)
+        .map(|p| {
+            vec![
+                species.to_string(),
                 p.k.to_string(),
                 p.sizes.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(","),
                 fmt_f(p.obs, 4),
                 fmt_f(p.null_mean, 4),
                 fmt_f(p.z, 2),
                 p.groups.iter().map(|g| g.iter().map(|&c| chr(c)).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(" | "),
-            ]));
-        }
+            ]
+        })
+        .collect()
+}
+
+pub fn structure(outdir: &Path) -> Result<()> {
+    let species = outdir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let sdir = outdir.join("structure");
+    fs::create_dir_all(&sdir)?;
+    fs::create_dir_all(outdir.join("homeologs"))?; // as homeologs_dir() does in the Python version
+    let mut text = pycsv::row(&["species", "n_accepted_pairs", "pair_depth_median", "pair_depth_cv"]);
+    text.push_str(&pycsv::row(&pair_synchrony_row(outdir, &species)));
+    fs::write(sdir.join("pair_synchrony.tsv"), text)?;
+
+    let mut text = pycsv::row(&["species", "k", "group_sizes", "separation_ratio", "null_mean_ratio", "z_score", "groups"]);
+    let rows = partition_rows(outdir, &species);
+    let n = rows.len();
+    for r in &rows {
+        text.push_str(&pycsv::row(r));
     }
     fs::write(sdir.join("genome_partition.tsv"), text)?;
     let stale = sdir.join("inheritance_metrics.tsv");

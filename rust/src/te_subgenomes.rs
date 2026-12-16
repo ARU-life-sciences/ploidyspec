@@ -1047,6 +1047,112 @@ fn run_one(outdir: &Path, o: &Opts, cand_in: Option<&[u32]>) -> Result<Option<Ve
     Ok(Some(cand))
 }
 
+pub const PANEL_FIELDS: [&str; 19] = [
+    "species", "call", "k", "consistent_frac", "null_mean", "null_max", "excess_over_null", "p", "cluster_sizes", "sets_agreeing", "blocks_call",
+    "blocks_consistent_frac", "blocks_null_max", "blocks_sets_agreeing", "n_copies", "n_numbers", "split_numbers", "painted_foreign_frac", "clusters",
+];
+
+fn read_dict_rows(path: &Path) -> Option<Vec<HashMap<String, String>>> {
+    fs::read_to_string(path).ok().map(|t| pycsv::dict_rows(&t))
+}
+
+/// The chosen-k row of <od>/summary.tsv.
+fn chosen_row(od: &Path) -> Option<HashMap<String, String>> {
+    read_dict_rows(&od.join("summary.tsv"))?.into_iter().find(|r| r.get("chosen").map(String::as_str) == Some("yes"))
+}
+
+/// (copies, numbers, numbers split across clusters, "S1: chr01,... | S2: ...") from clusters.tsv.
+fn membership(od: &Path) -> (usize, usize, Vec<String>, String) {
+    let rows = read_dict_rows(&od.join("clusters.tsv")).unwrap_or_default();
+    let sets: Vec<Vec<String>> = read_dict_rows(&od.join("sets.tsv")).unwrap_or_default().iter().map(|r| r["units"].split(',').map(String::from).collect()).collect();
+    let chrom_of: HashMap<&str, &str> = rows.iter().map(|r| (r["unit"].as_str(), r["chrom"].as_str())).collect();
+    let mut bare: BTreeSet<String> = BTreeSet::new();
+    for us in &sets {
+        let nums: HashSet<Option<&&str>> = us.iter().map(|x| chrom_of.get(x.as_str())).collect();
+        if us.len() <= 2 && nums.len() == 1 {
+            for u in us {
+                if let Some(c) = chrom_of.get(u.as_str()) {
+                    bare.insert(c.to_string());
+                }
+            }
+        }
+    }
+    let mut by_num: BTreeMap<String, crate::omap::OMap<String, Vec<String>>> = BTreeMap::new();
+    for r in &rows {
+        by_num.entry(r["chrom"].clone()).or_default().entry_or(r["cluster"].clone(), Vec::new).push(r["hap"].clone());
+    }
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (num, cl) in &by_num {
+        if bare.contains(num) {
+            continue;
+        }
+        for (c, haps) in cl.iter() {
+            let mut h = haps.clone();
+            h.sort();
+            out.entry(c.clone()).or_default().push(if cl.len() == 1 { num.clone() } else { format!("{num}[{}]", h.join("+")) });
+        }
+    }
+    let split: Vec<String> = by_num.iter().filter(|(n, cl)| cl.len() > 1 && !bare.contains(*n)).map(|(n, _)| n.clone()).collect();
+    let mut text = out.iter().map(|(c, v)| format!("{c}: {}", v.join(","))).collect::<Vec<_>>().join(" | ");
+    if !bare.is_empty() {
+        text.push_str(&format!(" | no homeolog in set: {}", bare.into_iter().collect::<Vec<_>>().join(",")));
+    }
+    (rows.len(), by_num.len(), split, text)
+}
+
+/// One species' row of te_subgenomes_panel.tsv, or None when the stage has not run.
+pub fn panel_row(outdir: &Path) -> Option<HashMap<&'static str, String>> {
+    let od = outdir.join(DIRS[0]);
+    let w = chosen_row(&od)?;
+    let mut b = chosen_row(&outdir.join(DIRS[1])).unwrap_or_default();
+    if !b.is_empty() && b.get("n_multiset_kmers") == w.get("n_multiset_kmers") && b.get("consistent_frac") == w.get("consistent_frac") {
+        b = [("call", "n/a"), ("consistent_frac", ""), ("null_max", ""), ("chroms_agreeing_with_distance", "")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    }
+    let f = |x: Option<&String>| x.and_then(|v| v.parse::<f64>().ok());
+    let (cf, nm) = (f(w.get("consistent_frac")), f(w.get("null_max")));
+    let (n_copies, n_numbers, split, text) = membership(&od);
+    let ff: Vec<pynum::PyNum> = read_dict_rows(&od.join("copies.tsv")).unwrap_or_default().iter().filter_map(|r| f(r.get("foreign_frac"))).map(pynum::PyNum::Float).collect();
+    let painted = if ff.is_empty() {
+        String::new()
+    } else {
+        let s = match pynum::py_sum(&ff) {
+            pynum::PyNum::Int(i) => i as f64,
+            pynum::PyNum::Float(x) => x,
+        };
+        fmt_f(s / ff.len() as f64, 3)
+    };
+    let get = |m: &HashMap<String, String>, k: &str| m.get(k).cloned().unwrap_or_default();
+    let species = outdir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    Some(
+        [
+            ("species", species),
+            ("call", get(&w, "call")),
+            ("k", get(&w, "k")),
+            ("consistent_frac", get(&w, "consistent_frac")),
+            ("null_mean", get(&w, "null_mean")),
+            ("null_max", get(&w, "null_max")),
+            ("excess_over_null", match (cf, nm) {
+                (Some(c), Some(n)) => fmt_f(c - n, 4),
+                _ => String::new(),
+            }),
+            ("p", get(&w, "p")),
+            ("cluster_sizes", get(&w, "cluster_sizes")),
+            ("sets_agreeing", get(&w, "chroms_agreeing_with_distance")),
+            ("blocks_call", get(&b, "call")),
+            ("blocks_consistent_frac", get(&b, "consistent_frac")),
+            ("blocks_null_max", get(&b, "null_max")),
+            ("blocks_sets_agreeing", get(&b, "chroms_agreeing_with_distance")),
+            ("n_copies", n_copies.to_string()),
+            ("n_numbers", n_numbers.to_string()),
+            ("split_numbers", split.join(",")),
+            ("painted_foreign_frac", painted),
+            ("clusters", text),
+        ]
+        .into_iter()
+        .collect(),
+    )
+}
+
 /// Re-apply call_rule to an existing summary.tsv.
 fn recall(outdir: &Path, o: &Opts) -> Result<()> {
     let od = outdir.join(if o.blocks { DIRS[1] } else { DIRS[0] });

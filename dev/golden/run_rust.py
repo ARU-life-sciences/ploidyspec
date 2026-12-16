@@ -36,12 +36,14 @@ TAKES = {"prepare": {"--min-len", "--chrom-regex", "--hap-regex", "--chrom-namin
                            "--llr", "--min-run", "--seed", "--k-tolerance", "--min-consistent", "--min-agree",
                            "--min-agree-sets", "--confound-frac", "--confound-ratio", "--hap-split-max",
                            "--min-hap-pairs", "--threads"},
+         "summary": set(),
+         "report": set(),
          "rediploidization": {"--k", "--min-len", "--threads", "--long-ratio", "--orphan-min-frac", "--containment-z",
                               "--sibling-excess", "--partition-z", "--dist-split", "--te-split", "--window-split",
                               "--ibd-ratio", "--min-segment-bp", "--residual-ratio", "--residual-homeolog-frac",
                               "--residual-min-run", "--window", "--window-k"}}
 # stages whose command line is only --outdir (no manifest, no common flags)
-OUTDIR_ONLY = {"structure"}
+OUTDIR_ONLY = {"structure", "summary", "report"}
 # files each stage writes, for compare.py --files (matrix's figures are drawn by
 # the Python version for now, so they are not compared)
 WRITES = {"prepare": ["sequences.tsv", "unplaced.tsv"],
@@ -62,7 +64,9 @@ WRITES = {"prepare": ["sequences.tsv", "unplaced.tsv"],
               "auto_allo_index", "te_marker_fraction_by_lineage", "subgenome_windows_summary",
               "subgenome_anomalous_windows")],
           "te-subgenomes": ["te_subgenomes/*.tsv", "te_subgenomes_blocks/*.tsv"],
-          "rediploidization": ["rediploidization/*.tsv", "windowed/window_complexity.tsv"]}
+          "rediploidization": ["rediploidization/*.tsv", "windowed/window_complexity.tsv"],
+          "summary": ["summary.tsv", "summary.md"],
+          "report": ["report.html"]}
 
 
 def stage_args(args, stage):
