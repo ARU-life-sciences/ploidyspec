@@ -7,11 +7,15 @@ mod homeology_map;
 mod kmers;
 mod mash;
 mod matrix;
+mod omap;
 mod prepare;
 mod pycsv;
 #[allow(dead_code)] // random() is for later stages
 mod pynum;
 mod reconcile;
+mod redip_lineages;
+mod rediploidization;
+mod residual;
 mod structure;
 mod subgenome_report;
 mod te_markers;
@@ -65,6 +69,8 @@ enum Stage {
     SubgenomeReport(Common),
     /// subgenome-specific repeat k-mers across homeologous sets, with a shuffle null and painting
     TeSubgenomes(Common),
+    /// fusions, lineages, ancient pairing and residual tetrasomy per chromosome
+    Rediploidization(Common),
     /// genome partitions and homeolog pair synchrony from the homeologs outputs
     Structure {
         /// species results directory
@@ -166,8 +172,10 @@ struct Common {
     /// te-subgenomes: multi-set k-mers kept for clustering and the null
     #[arg(long, default_value_t = 300_000)]
     max_kmers: usize,
-    /// te-subgenomes: shuffles
-    #[arg(long, default_value_t = 200)]
+    /// te-subgenomes: shuffles in the null (the call needs the consistent fraction above
+    /// their maximum; 1000, up from the Python version's 200, so a value in the null's
+    /// tail is less at the mercy of the seed)
+    #[arg(long, default_value_t = 1000)]
     null: usize,
     /// te-subgenomes: most clusters tried
     #[arg(long, default_value_t = 4)]
@@ -211,6 +219,42 @@ struct Common {
     /// te-subgenomes: haplotype pairs needed before the guard applies
     #[arg(long, default_value_t = 5)]
     min_hap_pairs: usize,
+    /// rediploidization: a placed copy this many times its siblings' median length is tested for a fusion
+    #[arg(long, default_value_t = 1.4)]
+    long_ratio: f64,
+    /// rediploidization: unplaced scaffolds at least this fraction of the median chromosome are tested
+    #[arg(long, default_value_t = 0.5)]
+    orphan_min_frac: f64,
+    /// rediploidization: robust z a fusion component must reach
+    #[arg(long, default_value_t = 10.0)]
+    containment_z: f64,
+    /// rediploidization: a fusion partner's enrichment over the copy's siblings
+    #[arg(long, default_value_t = 2.5)]
+    sibling_excess: f64,
+    /// rediploidization: genome partition z for pooling by reciprocal match
+    #[arg(long, default_value_t = 10.0)]
+    partition_z: f64,
+    /// rediploidization: whole-chromosome distance split threshold
+    #[arg(long, default_value_t = 1.25)]
+    dist_split: f64,
+    /// rediploidization: TE-marker split threshold
+    #[arg(long, default_value_t = 2.0)]
+    te_split: f64,
+    /// rediploidization: windowed split threshold
+    #[arg(long, default_value_t = 1.25)]
+    window_split: f64,
+    /// rediploidization: identity-by-descent cut as a multiple of the allelic level (0 = off)
+    #[arg(long, default_value_t = 0.25)]
+    ibd_ratio: f64,
+    /// rediploidization: near-allelic ratio to the copy's allelic distance
+    #[arg(long, default_value_t = 3.0)]
+    residual_ratio: f64,
+    /// rediploidization: near-allelic windows also below this fraction of the median homeolog distance
+    #[arg(long, default_value_t = 0.25)]
+    residual_homeolog_frac: f64,
+    /// rediploidization: floor, in windows, on the shuffled null for residual-tetrasomy runs
+    #[arg(long, default_value_t = 8)]
+    residual_min_run: usize,
     /// homeologs: Benjamini-Hochberg FDR threshold for a candidate pair
     #[arg(long, default_value_t = 0.05)]
     fdr_alpha: f64,
@@ -264,6 +308,30 @@ fn main() -> Result<()> {
         Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
         Stage::Windowed(c) => windowed::windowed(&c.outdir, c.window_k, c.window, c.step, threads(c.threads))?,
         Stage::SubgenomeReport(c) => subgenome_report::subgenome_report(&c.outdir)?,
+        Stage::Rediploidization(c) => rediploidization::rediploidization(
+            &c.outdir,
+            &kmers::parse_k_list(&c.k)?,
+            c.min_len as i64,
+            &redip_lineages::Thresholds {
+                long_ratio: c.long_ratio,
+                orphan_min_frac: c.orphan_min_frac,
+                containment_z: c.containment_z,
+                sibling_excess: c.sibling_excess,
+                partition_z: c.partition_z,
+                dist_split: c.dist_split,
+                te_split: c.te_split,
+                window_split: c.window_split,
+                ibd_ratio: c.ibd_ratio,
+                min_segment_bp: c.min_segment_bp,
+                residual_ratio: c.residual_ratio,
+                residual_homeolog_frac: c.residual_homeolog_frac,
+                residual_min_run: c.residual_min_run,
+                residual_permutations: 200,
+                window: c.window,
+                window_k: c.window_k,
+            },
+            threads(c.threads),
+        )?,
         Stage::TeSubgenomes(c) => te_subgenomes::te_subgenomes(
             &c.outdir,
             &te_subgenomes::Opts {

@@ -3,7 +3,9 @@
 Every file of te_subgenomes/ and te_subgenomes_blocks/ byte for byte, except
 summary.tsv, where every column but the shuffle null's (null_mean, null_max, p)
 must match and those are shown side by side: the Rust port draws the null (and
-the subsample above --max-kmers) from its own generator, not numpy's PCG64.
+the subsample above --max-kmers) from its own generator, not numpy's PCG64, and
+by default takes 1000 shuffles to the Python version's 200 (pass --null 200 in
+RUST_EXTRA for a like-for-like check).
 windows.tsv's llr may differ in its last digit (numpy's SIMD log vs libm's):
 such rows are counted and listed separately."""
 import os
