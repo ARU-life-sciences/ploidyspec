@@ -15,8 +15,10 @@ build:
   number: 0
   noarch: python
   script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vvv
+  # the Python package only (the Rust binary, rust/, needs its own recipe)
   entry_points:
-    - ploidyspec = ploidyspec.cli:main
+    - ploidyspec-py = ploidyspec.cli:main
+    - ploidyspec-plots = ploidyspec.plots:main
   run_exports:
     - {{ pin_subpackage(name, max_pin="x.x") }}
 
@@ -39,9 +41,10 @@ test:
   imports:
     - ploidyspec
   commands:
-    - ploidyspec --version
-    - ploidyspec --help
-    - ploidyspec check
+    - ploidyspec-py --version
+    - ploidyspec-py --help
+    - ploidyspec-py check
+    - ploidyspec-plots --version
 
 about:
   home: https://github.com/ARU-life-sciences/ploidyspec

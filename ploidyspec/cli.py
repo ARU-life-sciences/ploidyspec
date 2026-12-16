@@ -33,6 +33,8 @@ Pipeline:
   structure          -> inheritance-mode metrics (partition consistency, divergence-depth
                          CVs) and diffuse genome-wide chromosome partitions (run by `all`)
   panel              -> cross-species tables and poly-space PCA from a results directory
+  plots              -> every figure, drawn from the tables a species directory (or a panel
+                         directory) holds: the figures for outputs of the Rust version
   simulate           -> synthetic haplotype assemblies with a known answer (diploid,
                          autotetraploid x2 layouts, allotetraploid, rediploidized)
 """
@@ -542,6 +544,15 @@ def cmd_panel(args):
     build_panel(args.results, args.outdir, args.categories)
 
 
+def cmd_plots(args):
+    from .plots import panel_plots, species_plots
+
+    if args.panel:
+        panel_plots(args.panel, args.categories)
+    else:
+        species_plots(args.outdir)
+
+
 def cmd_cleanup(args):
     removed = cleanup_intermediates(args.outdir)
     log(f"removed {len(removed)} intermediate dir(s) from {args.outdir}"
@@ -649,7 +660,7 @@ def build_parser():
     """The ploidyspec argument parser, one subcommand per stage; records each
     stage's defaults in STAGE_DEFAULTS."""
     parser = argparse.ArgumentParser(
-        prog="ploidyspec",
+        prog="ploidyspec-py",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -912,6 +923,18 @@ def build_parser():
     p_panel.add_argument("--categories", default=None,
                          help="optional TSV (species, category) used only to colour the PCA plot")
     p_panel.set_defaults(func=cmd_panel)
+
+    p_plots = sub.add_parser(
+        "plots",
+        help="every figure, drawn from the tables a species directory holds (the figures for "
+        "outputs of the Rust version, which draws none); --panel for the panel's PCA",
+    )
+    g_plots = p_plots.add_mutually_exclusive_group(required=True)
+    g_plots.add_argument("--outdir", help="species results directory")
+    g_plots.add_argument("--panel", help="panel directory (panel_summary.tsv, rediploidization_panel.tsv)")
+    p_plots.add_argument("--categories", default=None,
+                         help="with --panel: optional TSV (species, category) used only to colour the PCA plot")
+    p_plots.set_defaults(func=cmd_plots)
 
     p_clean = sub.add_parser(
         "cleanup",

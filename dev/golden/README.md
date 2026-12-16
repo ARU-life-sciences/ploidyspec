@@ -87,6 +87,28 @@ and the panel over both. The Rust panel writes every panel table but
 poly_space_loadings.tsv, which comes from the PCA behind the figure and stays in the
 Python version with the figures.
 
+Figures: `plots_compare.py CODE` draws every figure of the 17 oracle cases with
+`ploidyspec-plots` (from CODE) on a copy of the tables alone and compares each with the
+figure the oracle's stage drew: 702 of 702 drawn, none missing; 122 byte-identical; the
+rest differ by up to 7.8% of pixels, from the tables' rounding (5-6 decimals): in the
+ones inspected, heatmap cells one colour step away (max channel difference 3/255),
+line antialiasing, a colourbar tick label, and (sim_autotetraploid_2hap's matrix
+heatmap) two copies at the same rounded distance swapped along the clustered axis;
+6 of 17 matrix heatmaps and 7 of 17 reordered homeolog heatmaps differ from the
+oracle's. The panel PCA from the Rust panel's
+tables: poly_space_loadings.tsv, poly_space_features.tsv and poly_space_pca.png
+identical to the Python panel's.
+
+The Rust `all` (`run_case.py rust_all CASE`, figures by `bin/ploidyspec-plots` from the
+frozen `code/plots`; `all_compare.sh`), 11 sims against the oracle's Python `all`
+(2026-12-16): tables 820/821 identical + the 1 LAST_DIGIT cell; te-subgenomes the same
+calls, only the null's columns differ; summary.tsv/.md differ only where the
+te-subgenomes evidence quotes the null (p, shuffled max); 366/366 figures drawn (87
+byte-identical, the rest as above). Left out: the Python version's te-subgenomes count
+cache (counts_*.npz). Per sim, the Rust stages took 6-33 s and the figures 9-22 s
+(Python `all` 24-72 s; two runs that overlapped in time took about 100 s longer, in a
+stage and in the figures respectively).
+
 End to end against the oracle's full pipeline: sims 154/155 files identical + that
 1 cell; species 90/90 identical (also 90/90 against the oracle's Python run of just
 these five stages, which leaves the same files as the full pipeline: sims 155/155,

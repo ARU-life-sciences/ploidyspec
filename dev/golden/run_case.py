@@ -38,6 +38,9 @@ ARMS = {
                 os.path.join(BIN, "mmkt020")),
     "oracle": (os.path.join(GOLDEN, "code", "oracle"), os.path.join(BIN, "mmkt020_compat"),
                os.path.join(BIN, "mmkt020")),
+    # the Rust `all` (RUST, default bin/ploidyspec-rs), figures by bin/ploidyspec-plots
+    # (the plots code frozen in code/plots)
+    "rust_all": (os.path.join(GOLDEN, "code", "plots"), None, None),
     "mixed": (os.path.join(GOLDEN, "code", "oracle"), os.path.join(BIN, "mmkt020_compat"),
               os.path.join(BIN, "mmkt020")),
 }
@@ -50,9 +53,13 @@ def main(arm, case):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     env = dict(os.environ, MPLCONFIGDIR=os.path.join(os.environ.get("TMPDIR", "/tmp"), f"mpl_{arm}_{case}"),
-               PLOIDYSPEC_MMKT=mmkt)
+               PLOIDYSPEC_MMKT=mmkt or "0")
     cmd = [sys.executable, "-m", "ploidyspec.cli", "all", "--manifest", manifest, "--outdir", out,
            "--fastk-dir", fastk_dir] + args
+    if arm == "rust_all":
+        from run_rust import BIN as RUST
+        env["PLOIDYSPEC_PLOTS"] = os.path.join(BIN, "ploidyspec-plots")
+        cmd = [RUST, "all", "--manifest", manifest, "--outdir", out] + args
     with open(os.path.join(out, "golden_cmd.txt"), "w") as f:
         f.write(" ".join(repr(c) for c in cmd) + "\n")
     t0 = time.time()

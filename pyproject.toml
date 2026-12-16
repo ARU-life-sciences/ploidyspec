@@ -13,7 +13,10 @@ license = { text = "MIT" }
 dependencies = ["numpy", "scipy", "matplotlib"]
 
 [project.scripts]
-ploidyspec = "ploidyspec.cli:main"
+# the Rust binary (rust/, `cargo install --path rust`) is `ploidyspec`; the Python
+# version, kept as the reference implementation, installs as ploidyspec-py
+ploidyspec-py = "ploidyspec.cli:main"
+ploidyspec-plots = "ploidyspec.plots:main"
 
 [tool.setuptools]
 packages = ["ploidyspec"]

@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- **ploidyspec is now a Rust program** (`rust/`, `cargo install --path rust`). Every
+  stage of the Python version is ported, with the same subcommands, flags and output
+  files, and k-mers are counted in process with mmkt: no samtools, FastK or Python is
+  needed to run it. `ploidyspec check` reports what is available.
+- **The same results.** A golden harness (`dev/golden/`) checks the Rust version's
+  outputs against the Python version's (main 6df4c65) byte for byte, stage by stage, on
+  the 11 simulated genomes of the end-to-end tests and 6 panel species, and summary,
+  report and panel on the 88 panel species. Two named exceptions: one cell of the
+  homeologs size model can differ in its last printed digit (a least-squares fit on a
+  rounding boundary), and te-subgenomes draws its shuffle null from its own generator,
+  with 1,000 shuffles by default to the Python version's 200 (chosen calls identical in
+  34 of 34 runs; the null's own columns differ).
+- **Figures stay in Python.** `ploidyspec-plots` (installed by `pip install .`) draws
+  every figure from the tables a run wrote, and `ploidyspec all` runs it before the
+  report when it is on `$PATH`. The figures match the Python stages' own up to the
+  tables' rounding (702 figures of the 17 golden cases: 122 byte-identical, the others
+  differing by up to 8% of pixels, where inspected a colour step, a line's antialiasing
+  or a colourbar tick; two copies at the same rounded distance can swap places along a
+  clustered heatmap's axis).
+  `ploidyspec-plots --panel DIR` draws the panel's PCA (its loadings are identical to
+  the Python panel's).
+- **The Python version is kept as the reference** and installs as `ploidyspec-py`
+  (was `ploidyspec`); `./ploidyspec.sh` still runs it from a checkout.
+
 ## 0.3.0 (Waitzia), 2026-12-12
 
 - **mmkt as the k-mer engine (optional, recommended).** With [mmkt](https://crates.io/crates/mmkt)

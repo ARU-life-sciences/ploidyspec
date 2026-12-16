@@ -1,8 +1,10 @@
-"""Compare two arms' outputs case by case: python3 compare.py ARM_A ARM_B [--files F1,F2] [CASE ...]
+"""Compare two arms' outputs case by case:
+python3 compare.py ARM_A ARM_B [--files F1,F2] [--exclude F1,F2] [CASE ...]
 
 --files limits the comparison to those paths (relative to the case dir; shell-style
 patterns such as windowed/*.tsv allowed), for an arm that runs only some stages (the
-Rust port, run_rust.py).
+Rust port, run_rust.py); --exclude leaves paths out (all_compare.sh: the figures and
+what holds the te-subgenomes null, compared under their own contracts).
 
 Every regular file under $GOLDEN/runs/ARM/CASE/ is compared byte for byte, except
 what is named here and why. Prints one line per case (files compared, identical,
@@ -120,7 +122,7 @@ def first_diff(a, b):
     return f"line count {len(la)} vs {len(lb)}"
 
 
-def compare(arm_a, arm_b, case, only=None):
+def compare(arm_a, arm_b, case, only=None, exclude=None):
     ra, rb = (os.path.join(GOLDEN, "runs", arm, case) for arm in (arm_a, arm_b))
     if not (os.path.isdir(ra) and os.path.isdir(rb)):
         return None
@@ -128,6 +130,9 @@ def compare(arm_a, arm_b, case, only=None):
     if only:
         keep = lambda f: any(fnmatch.fnmatchcase(f, p) for p in only)  # noqa: E731
         fa, fb = {f for f in fa if keep(f)}, {f for f in fb if keep(f)}
+    if exclude:
+        drop = lambda f: any(fnmatch.fnmatchcase(f, p) for p in exclude)  # noqa: E731
+        fa, fb = {f for f in fa if not drop(f)}, {f for f in fb if not drop(f)}
     same, diff, last = 0, [], []
     for rel in sorted(fa & fb):
         a, b = read_norm(os.path.join(ra, rel), ra), read_norm(os.path.join(rb, rel), rb)
@@ -144,16 +149,20 @@ def compare(arm_a, arm_b, case, only=None):
 
 
 def main(arm_a, arm_b, names):
-    only = None
+    only = exclude = None
     if "--files" in names:
         i = names.index("--files")
         only = names[i + 1].split(",")
+        names = names[:i] + names[i + 2:]
+    if "--exclude" in names:
+        i = names.index("--exclude")
+        exclude = names[i + 1].split(",")
         names = names[:i] + names[i + 2:]
     names = names or list(cases())
     bad = 0
     tot = totsame = totlast = 0
     for case in names:
-        r = compare(arm_a, arm_b, case, only)
+        r = compare(arm_a, arm_b, case, only, exclude)
         if r is None:
             print(f"{case}\tmissing run")
             bad += 1
