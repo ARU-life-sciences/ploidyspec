@@ -7,7 +7,7 @@ PLOIDYSPEC_E2E=1. By default it runs the Python version (samtools + FastK on PAT
 
 and with PLOIDYSPEC_BIN the Rust binary instead (needs neither):
 
-    PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=rust/target/release/ploidyspec python3 -m unittest tests.test_end_to_end
+    PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=target/release/ploidyspec python3 -m unittest tests.test_end_to_end
 """
 
 import csv

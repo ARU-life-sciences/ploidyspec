@@ -31,3 +31,4 @@ lsf.*.err
 
 # Rust port: local builds (rust/build.sh builds in node-local /tmp instead)
 rust/target/
+/target/

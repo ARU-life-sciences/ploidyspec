@@ -2,10 +2,14 @@
 name = "ploidyspec"
 version = "0.3.0"
 edition = "2021"
-description = "Reference-free k-mer profiling of polyploid origin and rediploidization from haplotype-resolved assemblies (Rust port in progress)"
+description = "Reference-free k-mer profiling of polyploid origin and rediploidization from haplotype-resolved assemblies"
 license = "MIT"
 repository = "https://github.com/ARU-life-sciences/ploidyspec"
-publish = false  # until the port reaches parity with the Python version
+readme = "../README.md"
+keywords = ["polyploidy", "genomics", "k-mer", "bioinformatics"]
+categories = ["science", "command-line-utilities"]
+# crates.io gets the sources and the unit tests' vectors only
+include = ["/src", "/tests/data/*.tsv", "/Cargo.toml"]
 
 [[bin]]
 name = "ploidyspec"
@@ -25,6 +29,3 @@ num-traits = "0.2"
 # C zlib (bundled, built static): window compression ratios must match Python's
 # zlib.compress(data, 1) byte for byte, which a pure-Rust deflate does not
 libz-sys = { version = "1", features = ["static"] }
-
-[profile.release]
-lto = "thin"
