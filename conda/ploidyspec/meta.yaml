@@ -1,6 +1,6 @@
 {% set name = "ploidyspec" %}
 {% set version = "0.4.0" %}
-{% set sha256 = "TODO-after-v0.4.0-tag-is-pushed" %}  {# curl -sL https://github.com/ARU-life-sciences/ploidyspec/archive/refs/tags/v0.4.0.tar.gz | sha256sum #}
+{% set sha256 = "3fb14c499e0ac9cb0c39776a4630dfd71c52a60c2d29fb495ed8dfd602a92f65" %}  {# the v0.4.0 tag tarball; bioconda-recipes PR #73595 #}
 
 package:
   name: {{ name }}
