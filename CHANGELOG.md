@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (Cercocarpus), 2026-12-17
 
-- **ploidyspec is now a Rust program** (`rust/`, `cargo install --path rust`). Every
+- **ploidyspec is now a Rust program** (`rust/`, `cargo install --path rust`, or the
+  release binaries for macOS and Linux). Every
   stage of the Python version is ported, with the same subcommands, flags and output
   files, and k-mers are counted in process with mmkt: no samtools, FastK or Python is
   needed to run it. `ploidyspec check` reports what is available.
@@ -23,6 +24,9 @@
   clustered heatmap's axis).
   `ploidyspec-plots --panel DIR` draws the panel's PCA (its loadings are identical to
   the Python panel's).
+- **The end-to-end truth tests run on the Rust binary** (`PLOIDYSPEC_BIN`; 27 of 27
+  pass) as well as on the Python version, and CI runs them, with the Rust unit tests
+  on Linux and macOS.
 - **The Python version is kept as the reference** and installs as `ploidyspec-py`
   (was `ploidyspec`); `./ploidyspec.sh` still runs it from a checkout.
 

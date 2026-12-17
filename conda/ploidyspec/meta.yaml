@@ -1,7 +1,6 @@
 {% set name = "ploidyspec" %}
-{% set version = "0.3.0" %}
-{% set sha256 = "TODO-after-v0.3.0-tag-is-pushed" %}  {# curl -sL https://github.com/ARU-life-sciences/ploidyspec/archive/refs/tags/v0.3.0.tar.gz | sha256sum #}
-{% set python_min = "3.9" %}
+{% set version = "0.4.0" %}
+{% set sha256 = "TODO-after-v0.4.0-tag-is-pushed" %}  {# curl -sL https://github.com/ARU-life-sciences/ploidyspec/archive/refs/tags/v0.4.0.tar.gz | sha256sum #}
 
 package:
   name: {{ name }}
@@ -11,55 +10,62 @@ source:
   url: https://github.com/ARU-life-sciences/ploidyspec/archive/refs/tags/v{{ version }}.tar.gz
   sha256: {{ sha256 }}
 
+# the Rust binary (ploidyspec, from rust/) and the Python package beside it
+# (ploidyspec-plots, which draws the figures; ploidyspec-py, the reference version)
 build:
   number: 0
-  noarch: python
-  script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vvv
-  # the Python package only (the Rust binary, rust/, needs its own recipe)
-  entry_points:
-    - ploidyspec-py = ploidyspec.cli:main
-    - ploidyspec-plots = ploidyspec.plots:main
   run_exports:
     - {{ pin_subpackage(name, max_pin="x.x") }}
 
 requirements:
+  build:
+    - {{ compiler('c') }}
+    - {{ compiler('rust') }}
+    - {{ stdlib('c') }}
+    - cargo-bundle-licenses
   host:
-    - python {{ python_min }}
+    - zlib
+    - zstd
+    - python
     - pip
     - setuptools >=61
   run:
-    - python >={{ python_min }}
+    - python >=3.9
     - numpy
     - scipy
     - matplotlib-base
-    - samtools
-    - fastk >=1.2
 
 test:
-  requires:
-    - python {{ python_min }}
   imports:
-    - ploidyspec
+    - ploidyspec.plots
   commands:
-    - ploidyspec-py --version
-    - ploidyspec-py --help
-    - ploidyspec-py check
+    - ploidyspec --version
+    - ploidyspec --help
+    - ploidyspec check
     - ploidyspec-plots --version
+    - ploidyspec-py --version
 
 about:
   home: https://github.com/ARU-life-sciences/ploidyspec
   dev_url: https://github.com/ARU-life-sciences/ploidyspec
   license: MIT
   license_family: MIT
-  license_file: LICENSE
+  license_file:
+    - LICENSE
+    - THIRDPARTY.yml
   summary: "Reference-free k-mer profiling of ploidy, polyploid origin and rediploidization from haplotype-resolved assemblies"
   description: |
     ploidyspec reads chromosome-scale, haplotype-resolved assemblies and reports
     copies per chromosome number, homeolog pairs and subgenomes, auto-like versus
     allo-like inheritance, TE markers between subgenomes, and residual tetrasomy
     and homeologous exchange along the chromosomes. No reference genome or
-    alignment is needed.
+    alignment is needed. The pipeline is a Rust program that counts k-mers itself;
+    ploidyspec-plots draws the figures. ploidyspec-py, the Python reference version,
+    also needs samtools and FastK, which this package does not bring.
 
 extra:
+  additional-platforms:
+    - linux-aarch64
+    - osx-arm64
   recipe-maintainers:
     - Euphrasiologist
