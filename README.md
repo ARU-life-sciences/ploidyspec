@@ -49,7 +49,7 @@ when the subgenomes carry clearly different repeats.
 
 ```
 git clone --depth 1 https://github.com/ARU-life-sciences/ploidyspec.git && cd ploidyspec
-cargo install --path .         # ploidyspec; Rust from https://rustup.rs and a C compiler
+cargo install --path .         # ploidyspec; Rust >= 1.91 (https://rustup.rs) and a C compiler
 pip install ./plots            # ploidyspec-plots (Python >= 3.9, numpy, matplotlib)
 ploidyspec check
 ```

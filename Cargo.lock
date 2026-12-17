@@ -398,18 +398,20 @@ dependencies = [
 
 [[package]]
 name = "mm-io"
-version = "0.1.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd8a848a754f79f2e0b24f1f9f78beb45b5bbbde7d289e52425b2577ec3e6101"
+checksum = "bae336933c20c187189c3236e42646b3ba224e36b144144b6045466fcde2cebf"
 dependencies = [
+ "libc",
+ "libdeflater",
  "xxhash-rust",
 ]
 
 [[package]]
 name = "mmft"
-version = "0.7.1"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e223b194778e91bff0745dcd6aa09a5b85876b845726145c6a0ac7ed9c3f36bb"
+checksum = "9966cee818368311cf8aab5c95954cdada19eed3b78271d1f74e777dd1ed5c4b"
 dependencies = [
  "anyhow",
  "flate2",
@@ -417,19 +419,35 @@ dependencies = [
  "libdeflater",
  "memchr",
  "memmap2",
+ "mm-io",
  "zstd",
 ]
 
 [[package]]
-name = "mmkt"
-version = "0.2.0"
+name = "mmft"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c6a791f1091a56e7ae0a5031967762037a93e320df4ec18debc6bdbbc93247e"
+checksum = "7f5a7863c56c0021aa5935e81e9b28225e405b553b33e07b2d58636406db3997"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "itoa",
+ "libdeflater",
+ "memchr",
+ "memmap2",
+ "mm-io",
+]
+
+[[package]]
+name = "mmkt"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "189b97c299561adabb4bf7b0b2e7e2bc2ffcdee5d335fb18593f804177548eea"
 dependencies = [
  "anyhow",
  "libc",
  "memmap2",
- "mmft",
+ "mmft 0.8.0",
  "mmst",
  "rayon",
  "thiserror",
@@ -437,9 +455,9 @@ dependencies = [
 
 [[package]]
 name = "mmst"
-version = "0.2.4"
+version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22d39f0392ec4b3b6fabeb339dbc4f496ace5fce562bf8f5e95d127bef00f5d4"
+checksum = "07e9bf0e0c4b7910f91c1061c4d73068d3066b1e8f34c3348171c2ddfbef3911"
 dependencies = [
  "bzip2",
  "flate2",
@@ -497,7 +515,7 @@ dependencies = [
  "clap",
  "fancy-regex",
  "libz-sys",
- "mmft",
+ "mmft 0.9.0",
  "mmkt",
  "num-bigint",
  "num-traits",

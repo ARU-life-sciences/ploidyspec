@@ -10,37 +10,39 @@
 # report.html embeds the figures and the summary, so it follows 3 and 4.
 # te_subgenomes*/counts_*.npz is the Python version's k-mer count cache (an
 # intermediate the Rust version does not keep), left out.
-# usage: all_compare.sh [CASE ...]
+# usage: [RUST_ARM=rust_all_TAG] all_compare.sh [CASE ...]   (default arm rust_all)
 set -uo pipefail
 G=${GOLDEN:-/lustre/scratch122/tol/teams/blaxter/users/mb39/ploidyspec-golden}
 H=$G/harness
 cd "$H"
+A=${RUST_ARM:-rust_all}
 cases=("$@")
 [ ${#cases[@]} -gt 0 ] || mapfile -t cases < <(python3 cases.py | cut -f1 | rg '^sim_')
 excl='*.png,report.html,summary.tsv,summary.md,te_subgenomes/summary.tsv,te_subgenomes_blocks/summary.tsv,*.npz'
 echo "== 1. tables, byte for byte (left out: $excl)"
-python3 compare.py oracle rust_all --exclude "$excl" "${cases[@]}"
+python3 compare.py oracle $A --exclude "$excl" "${cases[@]}"
 echo "== 2. te-subgenomes under its contract"
-python3 te_compare.py oracle rust_all "${cases[@]}" | tail -n 40
+python3 te_compare.py oracle $A "${cases[@]}" | tail -n 40
 echo "== 3. summary: differing lines (oracle < > Rust)"
 for c in "${cases[@]}"; do
     for f in summary.tsv summary.md; do
-        d=$(diff "$G/runs/oracle/$c/$f" "$G/runs/rust_all/$c/$f" | rg '^[<>]' | cut -c1-220)
+        d=$(diff "$G/runs/oracle/$c/$f" "$G/runs/$A/$c/$f" | rg '^[<>]' | cut -c1-220)
         [ -z "$d" ] || printf '%s %s:\n%s\n' "$c" "$f" "$d"
     done
 done
 echo "== 4. figures"
-python3 - "${cases[@]}" <<'EOF'
+python3 - "$A" "${cases[@]}" <<'EOF'
 import os, sys
 sys.path.insert(0, ".")
 from plots_compare import G, compare_png, pngs
 n = same = 0
 worst = (0.0, "")
-for c in sys.argv[1:]:
-    a, b = f"{G}/runs/oracle/{c}", f"{G}/runs/rust_all/{c}"
+arm = sys.argv[1]
+for c in sys.argv[2:]:
+    a, b = f"{G}/runs/oracle/{c}", f"{G}/runs/{arm}/{c}"
     pa, pb = pngs(a), pngs(b)
     for p in sorted(pa ^ pb):
-        print(f"  {c}: {p} only in {'the oracle' if p in pa else 'rust_all'}")
+        print(f"  {c}: {p} only in {'the oracle' if p in pa else arm}")
     for p in sorted(pa & pb):
         s, share, _ = compare_png(os.path.join(a, p), os.path.join(b, p))
         n += 1

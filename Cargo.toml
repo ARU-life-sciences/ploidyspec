@@ -2,6 +2,8 @@
 name = "ploidyspec"
 version = "0.4.0"
 edition = "2021"
+# mmkt 0.4 and later need Rust 1.91
+rust-version = "1.91"
 description = "Reference-free k-mer profiling of polyploid origin and rediploidization from haplotype-resolved assemblies"
 license = "MIT"
 repository = "https://github.com/ARU-life-sciences/ploidyspec"
@@ -22,8 +24,8 @@ clap = { version = "4.5", features = ["derive", "wrap_help"] }
 # Python's re syntax: the default chromosome patterns use a negative lookahead (?!_),
 # which the regex crate does not support
 fancy-regex = "0.14"
-mmft = { version = "0.7", default-features = false }
-mmkt = { version = "0.2", default-features = false }
+mmft = { version = "0.9.0", default-features = false }
+mmkt = { version = "0.5.0", default-features = false }
 # exact rational arithmetic for Python's statistics.mean / pstdev (src/pynum.rs)
 num-bigint = "0.4"
 num-traits = "0.2"

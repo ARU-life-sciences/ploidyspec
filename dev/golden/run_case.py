@@ -47,7 +47,8 @@ ARMS = {
 
 
 def main(arm, case):
-    code, fastk_dir, mmkt = ARMS[arm]
+    # rust_all_<tag>: another run of the Rust `all`, e.g. a build with new dependencies
+    code, fastk_dir, mmkt = ARMS["rust_all" if arm.startswith("rust_all") else arm]
     manifest, args, _, _, _ = cases()[case]
     out = os.path.join(GOLDEN, "runs", arm, case)
     shutil.rmtree(out, ignore_errors=True)
@@ -56,7 +57,7 @@ def main(arm, case):
                PLOIDYSPEC_MMKT=mmkt or "0")
     cmd = [sys.executable, "-m", "ploidyspec.cli", "all", "--manifest", manifest, "--outdir", out,
            "--fastk-dir", fastk_dir] + args
-    if arm == "rust_all":
+    if arm.startswith("rust_all"):
         from run_rust import BIN as RUST
         env["PLOIDYSPEC_PLOTS"] = os.path.join(BIN, "ploidyspec-plots")
         cmd = [RUST, "all", "--manifest", manifest, "--outdir", out] + args

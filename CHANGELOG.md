@@ -24,6 +24,10 @@
   clustered heatmap's axis).
   `ploidyspec-plots --panel DIR` draws the panel's PCA (its loadings are identical to
   the Python panel's).
+- **Built on mmkt 0.5.0 and mmft 0.9.0** (the golden checks ran on mmkt 0.2.0 and
+  mmft 0.7.1; with the new versions the 11 simulated genomes' outputs are the same,
+  1,242 of 1,242 files byte for byte, and the truth tests pass). Building needs Rust
+  1.91 or later and a C compiler.
 - **The end-to-end truth tests run on the Rust binary** (`PLOIDYSPEC_BIN`; 27 of 27
   pass), and CI runs them, with the Rust unit tests on Linux and macOS and the
   plots' tests.
