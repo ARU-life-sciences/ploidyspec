@@ -14,7 +14,7 @@ byte for byte.
 | `engine` | branch `engine-mmkt` | `mmkt shared` / `mmkt windows` for the matrix, windowed, map and fusion stages, `mmkt compat` for the rest (phase 1b) |
 | `release` | a release candidate | mmkt 0.2.0 from crates.io |
 | `oracle` | the Python version the Rust port reproduces (`main` 6df4c65) | mmkt 0.2.0 |
-| `rust` | the Rust port's stages only (`run_rust.py`, `bin/ploidyspec-rs` from `rust/build.sh`) | mmkt 0.2 library |
+| `rust` | the Rust port's stages only (`run_rust.py`, `bin/ploidyspec-rs` from `dev/build.sh`) | mmkt 0.2 library |
 | `pystage` | the oracle's Python, one stage at a time (`run_rust.py --python`): the reference for a single stage, since later stages rewrite earlier stages' files | mmkt 0.2.0 |
 | `mixed` | the Rust stages (`RUST_STAGES`), then the oracle's Python `all` on top: every final file must equal the oracle's | both |
 
@@ -57,7 +57,8 @@ inputs: Python runs it in runs/pystage/CASE, Rust in a plain copy of that dir
 taken just before (runs/rust_s/CASE), so a stage is never judged on an earlier
 stage's last-digit differences.
 
-Status of the Rust port (rust/, 2026-12-16; every stage but `all`, `plots` and `clean`). Stage by stage on shared
+Status of the Rust port (2026-12-16; now the crate at the repository root, with the
+archived Python version in archive/python/). Stage by stage on shared
 inputs (stage_shared.sh, matrix_species.sh), then end to end from scratch
 (e2e_compare.sh: RUST_ARM=rust_e2e vs the oracle, PY_ARM=pyslice for the species):
 
@@ -88,7 +89,7 @@ poly_space_loadings.tsv, which comes from the PCA behind the figure and stays in
 Python version with the figures.
 
 Figures: `plots_compare.py CODE` draws every figure of the 17 oracle cases with
-`ploidyspec-plots` (from CODE) on a copy of the tables alone and compares each with the
+`ploidyspec-plots` (CODE/plots) on a copy of the tables alone and compares each with the
 figure the oracle's stage drew: 702 of 702 drawn, none missing; 122 byte-identical; the
 rest differ by up to 7.8% of pixels, from the tables' rounding (5-6 decimals): in the
 ones inspected, heatmap cells one colour step away (max channel difference 3/255),

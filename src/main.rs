@@ -470,7 +470,7 @@ fn plots_stage(outdir: &std::path::Path) -> Result<()> {
             }
         }
         None => log(&format!(
-            "figures not drawn: ploidyspec-plots (the Python package: pip install the repository) is not on PATH; \
+            "figures not drawn: ploidyspec-plots (pip install ./plots in the repository) is not on PATH; \
              run `ploidyspec-plots --outdir {0}` then `ploidyspec report --outdir {0}` to add them",
             outdir.display()
         )),
@@ -545,7 +545,7 @@ fn check() -> Result<()> {
         Some(p) => println!("  ok       figures: {}", p.display()),
         None => println!(
             "  missing  figures: ploidyspec-plots not on PATH. Install the Python package \
-             (`pip install .` in the repository, Python >= 3.9 with numpy, scipy, matplotlib) to draw them; \
+             (`pip install ./plots` in the repository, Python >= 3.9 with numpy and matplotlib) to draw them; \
              every table is written without it"
         ),
     }

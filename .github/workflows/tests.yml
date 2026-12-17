@@ -6,23 +6,21 @@ on:
 
 jobs:
   rust:
-    # the ploidyspec binary: debug tests (overflow checks on), then the release build
+    # ploidyspec: debug tests (overflow checks on), then the release build
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: rust
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test
-      - run: cargo build --release && ../target/release/ploidyspec --version && ../target/release/ploidyspec check
+      - run: cargo test --locked
+      - run: cargo build --release --locked && ./target/release/ploidyspec --version && ./target/release/ploidyspec check
 
-  rust-end-to-end:
-    # the end-to-end truth tests on the Rust binary (simulated genomes from the Python
-    # package's simulate; no samtools or FastK)
+  end-to-end:
+    # the end-to-end truth tests on the Rust binary: simulated genomes with a known
+    # answer from the archived Python version's simulate, figures by ploidyspec-plots
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,23 +28,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: cargo build --release
-      - run: pip install .
+      - run: cargo build --release --locked
+      - run: pip install ./plots ./archive/python
       - run: >-
           PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=$PWD/target/release/ploidyspec MPLCONFIGDIR=$RUNNER_TEMP
-          python -m unittest tests.test_end_to_end -v
+          python -m unittest discover -s archive/python/tests -p test_end_to_end.py -v
 
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install ruff==0.9.7
-      - run: ruff check ploidyspec tests
-
-  unit:
+  plots:
+    # ploidyspec-plots, the figures
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -60,21 +49,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install .
-      - run: python -m unittest discover -s tests
-
-  end-to-end:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash -el {0}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
-        with:
-          environment-file: environment.yml
-          activate-environment: ploidyspec
-          channels: conda-forge,bioconda
-      - run: pip install .
-      - run: ploidyspec-py --version && ploidyspec-py check && ploidyspec-plots --version
-      - run: PLOIDYSPEC_E2E=1 MPLCONFIGDIR=$RUNNER_TEMP python -m unittest tests.test_end_to_end -v
+      - run: pip install ./plots ruff==0.9.7
+      - run: ruff check plots
+      - run: MPLCONFIGDIR=$RUNNER_TEMP python -m unittest discover -s plots/tests -v

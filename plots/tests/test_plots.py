@@ -1,15 +1,17 @@
-"""ploidyspec-plots: figures drawn from the tables alone (the Rust version writes no
-figures). dev/golden/plots_compare.py compares them with the Python stages' own on
-the golden cases; here, small hand-made tables."""
+"""ploidyspec-plots: figures drawn from the tables alone (ploidyspec writes no
+figures). dev/golden/plots_compare.py compares them with the archived Python
+stages' own on the golden cases; here, small hand-made tables."""
 import csv
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 
 os.environ.setdefault("MPLCONFIGDIR", tempfile.mkdtemp(prefix="mpl_"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ploidyspec.plots import main, species_plots  # noqa: E402
+from ploidyspec_plots import main, species_plots  # noqa: E402
 
 UNITS = ["HAP1_chr01", "HAP2_chr01", "HAP1_chr02", "HAP2_chr02", "HAP1_chr03", "HAP2_chr03"]
 

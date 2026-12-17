@@ -1,8 +1,8 @@
 """`ploidyspec plots` against the figures the oracle's Python stages drew.
 
 python3 plots_compare.py CODE [CASE ...]: for each oracle case, a node-local copy of
-its tables (TSV, CSV; no figures) gets `python3 -m ploidyspec.cli plots` from the
-checkout CODE, and every figure is compared with the oracle's: byte-identical, or
+its tables (TSV, CSV; no figures) gets `python3 -m ploidyspec_plots` from the
+checkout CODE (CODE/plots), and every figure is compared with the oracle's: byte-identical, or
 else the share of pixels that differ and the largest channel difference. Figures
 only one side has are listed. Then the panel: `plots --panel` on a copy of the
 Rust panel's tables (runs/panel/rs_results) against the Python panel's
@@ -49,7 +49,7 @@ def compare_png(a, b):
 
 
 def run_plots(code, args, log):
-    r = subprocess.run([sys.executable, "-m", "ploidyspec.cli", "plots", *args], cwd=code,
+    r = subprocess.run([sys.executable, "-m", "ploidyspec_plots", *args], cwd=os.path.join(code, "plots"),
                        capture_output=True, text=True)
     with open(log, "a") as f:
         f.write(r.stderr)

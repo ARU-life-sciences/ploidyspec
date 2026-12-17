@@ -1,28 +1,29 @@
 """
-Figures from the tables the stages wrote: `ploidyspec plots --outdir DIR` draws
-every figure whose tables are present in a species directory, and `ploidyspec
-plots --panel DIR` the panel's poly-space PCA (poly_space_loadings.tsv and
-poly_space_pca.png). It reads tables only, so it draws the figures for outputs of
-the Rust version, which writes no figures.
+ploidyspec-plots: the figures for a ploidyspec run, drawn from the tables it
+wrote. `ploidyspec-plots --outdir DIR` draws every figure whose tables are present
+in a species directory, and `ploidyspec-plots --panel DIR` the panel's poly-space
+PCA (poly_space_loadings.tsv and poly_space_pca.png). ploidyspec itself (Rust)
+writes the tables and no figures; `ploidyspec all` runs this before the report
+when it is on PATH (or named by PLOIDYSPEC_PLOTS).
 
-Each figure goes through the same plotting function the Python stages call, with
-its data read back from the tables. Those hold distances to 5-6 decimal places
-where the stages plotted full-precision values, so a figure can differ from the
-Python stage's in a few pixels: a heatmap cell one colour step away, a line's
-antialiasing, a colourbar tick, and two copies at the same rounded distance in the
-other order along a clustered heatmap's axis (dev/golden/plots_compare.py: 702
-figures of 17 cases, 122 byte-identical, none different beyond that). A figure
-from the same tables is the same file every time.
-
-Installed as `ploidyspec-plots` (also `ploidyspec-py plots`); the Rust
-`ploidyspec all` runs it before the report when it is on PATH.
+Each figure goes through the plotting function the archived Python version drew
+it with (copied to figures.py), with its data read back from the tables. Those
+hold distances to 5-6 decimal places where the Python stages plotted
+full-precision values, so a figure can differ from the Python stage's in a few
+pixels: a heatmap cell one colour step away, a line's antialiasing, a colourbar
+tick, and two copies at the same rounded distance in the other order along a
+clustered heatmap's axis (dev/golden/plots_compare.py: 702 figures of 17 cases,
+122 byte-identical, none different beyond that). A figure from the same tables is
+the same file every time.
 """
 
 import csv
 import os
 from collections import defaultdict
 
-from .common import log
+from .figures import log
+
+__version__ = "0.4.0"
 
 
 def _read(path):
@@ -44,7 +45,7 @@ def _chrom(label):
 def matrix_plots(outdir):
     import numpy as np
 
-    from .whole_matrix import plot_heatmap, plot_heatmap_contrast, plot_k_resolution_diagnostic
+    from .figures import plot_heatmap, plot_heatmap_contrast, plot_k_resolution_diagnostic
 
     mdir = os.path.join(outdir, "matrix")
     path = os.path.join(mdir, "whole_chrom_distance_matrix.csv")
@@ -70,7 +71,7 @@ def matrix_plots(outdir):
 
 
 def homeolog_plots(outdir):
-    from .homeologs import plot_ranked_distances, plot_reordered_heatmap
+    from .figures import plot_ranked_distances, plot_reordered_heatmap
 
     ranked = _read(os.path.join(outdir, "homeologs", "homeolog_candidates_ranked.tsv"))
     if ranked is None:
@@ -89,7 +90,7 @@ def homeolog_plots(outdir):
 
 
 def homeology_map_plot(outdir):
-    from .homeology_map import BLOCKS_TSV, MAP_TSV, plot_map
+    from .figures import BLOCKS_TSV, MAP_TSV, plot_map
 
     hdir = os.path.join(outdir, "homeologs")
     rows = _read(os.path.join(hdir, MAP_TSV))
@@ -114,7 +115,7 @@ WINDOWED_SETS = [
 
 
 def windowed_plots(outdir):
-    from .windowed import plot_group, plot_group_heatmap, plot_overview, plot_overview_heatmap
+    from .figures import plot_group, plot_group_heatmap, plot_overview, plot_overview_heatmap
 
     out = []
     for sub, tsv, png, title in WINDOWED_SETS:
@@ -139,7 +140,7 @@ def windowed_plots(outdir):
 
 
 def fusion_plots(outdir):
-    from .fusion_profile import plot_profile
+    from .figures import plot_profile
 
     rdir = os.path.join(outdir, "rediploidization")
     rows = _read(os.path.join(rdir, "fusion_profile.tsv"))
@@ -166,7 +167,7 @@ def fusion_plots(outdir):
 
 
 def te_marker_plots(outdir):
-    from .te_markers import plot_painted_track
+    from .figures import plot_painted_track
 
     sdir = os.path.join(outdir, "subgenomes")
     if not os.path.isdir(sdir):
@@ -194,7 +195,7 @@ def te_marker_plots(outdir):
 
 
 def te_subgenome_plots(outdir):
-    from .te_subgenomes import plot_painting
+    from .figures import plot_painting
 
     path = plot_painting(outdir)
     return [os.path.relpath(path, outdir)] if path else []
@@ -216,7 +217,7 @@ def panel_plots(panel_dir, categories_path=None):
     """poly_space_loadings.tsv and poly_space_pca.png from the panel's
     panel_summary.tsv and rediploidization_panel.tsv: the same features the panel
     stage computes (panel.features), so the PCA is the Python panel's."""
-    from .panel import features, poly_space, read_tsv
+    from .figures import features, poly_space, read_tsv
 
     summary = {r["species"]: r for r in read_tsv(os.path.join(panel_dir, "panel_summary.tsv")) or []}
     if not summary:
@@ -254,5 +255,4 @@ def main(argv=None):
 
 
 def _version():
-    from . import __version__
     return __version__

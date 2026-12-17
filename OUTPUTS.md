@@ -78,7 +78,7 @@ overstates true divergence non-linearly. Real anchors from `daGleHede1`:
 | Unrelated chromosome pair (`HAP1_chr01` vs `HAP1_chr02`) | **0.11–0.13** (~11–13%) |
 
 **`resolution_limited`**: `True` means no k in the sweep cleared the
-chance-collision noise floor for that pair (see `mash.py`) — the distance
+chance-collision noise floor for that pair (see `src/mash.rs`) — the distance
 value exists but is closer to noise than signal, treat it as a lower bound /
 "beyond what this k-mer sweep can resolve," not a trustworthy number.
 
@@ -508,7 +508,7 @@ whose sequence length *or* total high-copy k-mer count sits below 75% of a
 *majority-agreed* baseline among its same-chromosome siblings (median of
 whichever units mutually agree with each other; requires that agreeing set
 to be a strict majority, not just the largest cluster — see `flag_low_content_units`
-in `subgenome_report.py`). The majority requirement matters: a real 2-vs-2
+in `src/subgenome_report.rs`). The majority requirement matters: a real 2-vs-2
 chromosome fusion also produces a length/high-copy outlier by a naive
 median comparison (the group median gets pulled toward the longer, fused
 side), but splits the group evenly — neither side is a majority — so it's

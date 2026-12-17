@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ploidyspec-plots"
+dynamic = ["version"]
+description = "The figures for ploidyspec runs, drawn from the tables ploidyspec writes"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "Max Brown" }]
+license = { text = "MIT" }
+dependencies = ["numpy", "matplotlib"]
+
+[project.scripts]
+ploidyspec-plots = "ploidyspec_plots:main"
+
+[tool.setuptools]
+packages = ["ploidyspec_plots"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ploidyspec_plots.__version__" }
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120

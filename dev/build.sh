@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build and test the Rust port on a compute node (bq job): node-local cargo home and
+# Build and test ploidyspec on a compute node (bq job): node-local cargo home and
 # target dir (compute nodes cannot write the shared cargo cache, and the team's Lustre
 # file quota is nearly full), then copy the release binary out.
-# usage: rust/build.sh OUT_BINARY        e.g. rust/build.sh $GOLDEN/bin/ploidyspec-rs
+# usage: dev/build.sh OUT_BINARY        e.g. dev/build.sh $GOLDEN/bin/ploidyspec-rs
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")/.." && pwd)
 out=$1
 export CARGO_HOME=/tmp/ps_rs_cargo_$$ CARGO_TARGET_DIR=/tmp/ps_rs_target_$$
 trap 'rm -rf "$CARGO_HOME" "$CARGO_TARGET_DIR"' EXIT

@@ -1,3 +1,10 @@
+"""
+ARCHIVED, NOT MAINTAINED. This is the Python version of ploidyspec, kept only as
+the reference the Rust version (the repository root) was validated against, file
+for file (dev/golden/), and for `ploidyspec-py simulate`. It gets no fixes or
+features: use the Rust `ploidyspec`. See archive/python/README.md.
+"""
+
 import os
 
 # One BLAS thread per process unless the caller asked for more. ploidyspec runs its own

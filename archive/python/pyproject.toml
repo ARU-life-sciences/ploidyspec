@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ploidyspec"
 dynamic = ["version"]
-description = "Reference-free k-mer profiling of polyploid origin and rediploidization from haplotype-resolved assemblies"
+description = "ARCHIVED, not maintained: the Python version of ploidyspec (the maintained version is the Rust one at the repository root)"
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Max Brown" }]
@@ -13,10 +13,9 @@ license = { text = "MIT" }
 dependencies = ["numpy", "scipy", "matplotlib"]
 
 [project.scripts]
-# the Rust binary (rust/, `cargo install --path rust`) is `ploidyspec`; the Python
-# version, kept as the reference implementation, installs as ploidyspec-py
+# ARCHIVED: `ploidyspec` is the Rust binary at the repository root; this archived
+# Python version installs as ploidyspec-py
 ploidyspec-py = "ploidyspec.cli:main"
-ploidyspec-plots = "ploidyspec.plots:main"
 
 [tool.setuptools]
 packages = ["ploidyspec"]

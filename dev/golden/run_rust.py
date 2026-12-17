@@ -10,7 +10,7 @@ prepare). Each case's output goes to $GOLDEN/runs/rust/CASE/ (removed first),
 with the case's flags filtered to those the stages take. Compare with
 `compare.py oracle rust --files <the stages' files> CASE ...`.
 
-The binary is $GOLDEN/bin/ploidyspec-rs (rust/build.sh)."""
+The binary is $GOLDEN/bin/ploidyspec-rs (dev/build.sh)."""
 import os
 import shutil
 import subprocess

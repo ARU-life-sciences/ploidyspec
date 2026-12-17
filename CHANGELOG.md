@@ -2,9 +2,9 @@
 
 ## 0.4.0 (Cercocarpus), 2026-12-17
 
-- **ploidyspec is now a Rust program** (`rust/`, `cargo install --path rust`, or the
-  release binaries for macOS and Linux). Every
-  stage of the Python version is ported, with the same subcommands, flags and output
+- **ploidyspec is now a Rust program.** The repository is the crate (`cargo install
+  --path .`, `cargo install ploidyspec`, or the release binaries for macOS and Linux).
+  Every stage of the Python version is ported, with the same subcommands, flags and output
   files, and k-mers are counted in process with mmkt: no samtools, FastK or Python is
   needed to run it. `ploidyspec check` reports what is available.
 - **The same results.** A golden harness (`dev/golden/`) checks the Rust version's
@@ -15,7 +15,7 @@
   rounding boundary), and te-subgenomes draws its shuffle null from its own generator,
   with 1,000 shuffles by default to the Python version's 200 (chosen calls identical in
   34 of 34 runs; the null's own columns differ).
-- **Figures stay in Python.** `ploidyspec-plots` (installed by `pip install .`) draws
+- **Figures stay in Python.** `ploidyspec-plots` (`plots/`, `pip install ./plots`) draws
   every figure from the tables a run wrote, and `ploidyspec all` runs it before the
   report when it is on `$PATH`. The figures match the Python stages' own up to the
   tables' rounding (702 figures of the 17 golden cases: 122 byte-identical, the others
@@ -25,13 +25,14 @@
   `ploidyspec-plots --panel DIR` draws the panel's PCA (its loadings are identical to
   the Python panel's).
 - **The end-to-end truth tests run on the Rust binary** (`PLOIDYSPEC_BIN`; 27 of 27
-  pass) as well as on the Python version, and CI runs them, with the Rust unit tests
-  on Linux and macOS.
-- **The Python version is kept as the reference** and installs as `ploidyspec-py`
-  (was `ploidyspec`); `./ploidyspec.sh` still runs it from a checkout. Its
-  te-subgenomes stage now runs on Python 3.14 and later, and on macOS: its worker
-  processes are forked explicitly (they failed with `KeyError: 'k'` under the newer
-  default start methods).
+  pass), and CI runs them, with the Rust unit tests on Linux and macOS and the
+  plots' tests.
+- **The Python version is archived and no longer maintained** (`archive/python/`). It
+  is kept, still runnable, as the reference the Rust version was validated against
+  and for `ploidyspec-py simulate` (its command, was `ploidyspec`), but gets no fixes
+  or features. Its last change: te-subgenomes forks its worker processes explicitly, so
+  it runs on Python 3.14 and later and on macOS (it failed with `KeyError: 'k'` under
+  the newer default start methods).
 
 ## 0.3.0 (Waitzia), 2026-12-12
 

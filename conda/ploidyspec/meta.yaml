@@ -10,8 +10,8 @@ source:
   url: https://github.com/ARU-life-sciences/ploidyspec/archive/refs/tags/v{{ version }}.tar.gz
   sha256: {{ sha256 }}
 
-# the Rust binary (ploidyspec, from rust/) and the Python package beside it
-# (ploidyspec-plots, which draws the figures; ploidyspec-py, the reference version)
+# the Rust binary (ploidyspec) and ploidyspec-plots (plots/), which draws the figures;
+# not the archived Python version (archive/python/)
 build:
   number: 0
   run_exports:
@@ -32,18 +32,16 @@ requirements:
   run:
     - python >=3.9
     - numpy
-    - scipy
     - matplotlib-base
 
 test:
   imports:
-    - ploidyspec.plots
+    - ploidyspec_plots
   commands:
     - ploidyspec --version
     - ploidyspec --help
     - ploidyspec check
     - ploidyspec-plots --version
-    - ploidyspec-py --version
 
 about:
   home: https://github.com/ARU-life-sciences/ploidyspec
@@ -60,8 +58,7 @@ about:
     allo-like inheritance, TE markers between subgenomes, and residual tetrasomy
     and homeologous exchange along the chromosomes. No reference genome or
     alignment is needed. The pipeline is a Rust program that counts k-mers itself;
-    ploidyspec-plots draws the figures. ploidyspec-py, the Python reference version,
-    also needs samtools and FastK, which this package does not bring.
+    ploidyspec-plots draws the figures.
 
 extra:
   additional-platforms:

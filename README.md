@@ -7,11 +7,16 @@ retained ancestral (paleopolyploid) chromosome pairs, and — where enough repea
 exists — estimates a continuous auto&harr;allo index from differential fossil-TE k-mer
 markers between subgenomes. No reference genome or alignment required.
 
-ploidyspec is a Rust program (`rust/`; k-mers counted in process with
-[mmkt](https://crates.io/crates/mmkt), no external tools). The figures are drawn by a small
-Python command, `ploidyspec-plots`, from the tables the run writes. The original Python
-implementation stays in `ploidyspec/` as the reference (`ploidyspec-py`): every output
-of the Rust version is checked against it byte for byte (`dev/golden/`).
+ploidyspec is a Rust program (this repository is the crate; k-mers are counted in
+process with [mmkt](https://crates.io/crates/mmkt), no external tools). The figures are
+drawn by a small Python command, `ploidyspec-plots` (`plots/`), from the tables a run
+writes.
+
+> **The Python version is archived and not maintained.** ploidyspec was written in
+> Python up to 0.3.0. That code is kept, still runnable, in
+> [`archive/python/`](archive/python/README.md) as the reference the Rust version was
+> checked against file for file (`dev/golden/`), but it gets no fixes or features. Use
+> the Rust `ploidyspec`.
 
 See [`OUTPUTS.md`](OUTPUTS.md) for what every output file/column means, with worked
 examples from real runs. This README covers installation and how to run it.
@@ -19,9 +24,10 @@ examples from real runs. This README covers installation and how to run it.
 ## Quick start
 
 ```
-cargo install --path rust                          # the ploidyspec binary
-pip install .                                      # ploidyspec-plots (figures), ploidyspec-py
+cargo install --path .                             # the ploidyspec binary
+pip install ./plots                                # ploidyspec-plots (the figures)
 ploidyspec check                                   # can the figures be drawn?
+pip install ./archive/python                       # only for simulated test genomes:
 ploidyspec-py simulate --scenario allotetraploid --outdir demo
 ploidyspec all --fasta demo/allotetraploid/*.fa --outdir demo/out --threads 4
 cat demo/out/summary.md                            # compare with demo/allotetraploid/truth.tsv
@@ -43,46 +49,20 @@ when the subgenomes carry clearly different repeats.
 
 ```
 git clone --depth 1 https://github.com/ARU-life-sciences/ploidyspec.git && cd ploidyspec
-cargo install --path rust      # ploidyspec; Rust from https://rustup.rs and a C compiler
-pip install .                  # ploidyspec-plots and ploidyspec-py (Python >= 3.9)
+cargo install --path .         # ploidyspec; Rust from https://rustup.rs and a C compiler
+pip install ./plots            # ploidyspec-plots (Python >= 3.9, numpy, matplotlib)
 ploidyspec check
 ```
 
-`ploidyspec` needs nothing else at run time: it reads the FASTAs and counts k-mers
-itself. `pip install .` adds `ploidyspec-plots`, which draws the figures from the
-tables (numpy, scipy and matplotlib); `ploidyspec all` runs it before writing the
-report when it is on `$PATH` (or named by `$PLOIDYSPEC_PLOTS`). Without it every table
-is still written; the figures can be drawn later with `ploidyspec-plots --outdir DIR`
-followed by `ploidyspec report --outdir DIR`. `ploidyspec check` says whether it was
-found; `ploidyspec --version` prints the version. Cloning the full history downloads
-about 1 GB, almost all of it the panel's old results, hence `--depth 1`.
-
-### The Python reference (`ploidyspec-py`)
-
-The same pipeline in Python, with the same subcommands and flags. It is kept as the
-reference the Rust version is tested against, and for `ploidyspec-py simulate`. With
-conda (brings samtools and FastK from bioconda): `conda env create -f environment.yml
-&& conda activate ploidyspec && pip install . && ploidyspec-py check`. Running from a
-checkout without installing also works: `./ploidyspec.sh` is a thin wrapper around
-`python3 -m ploidyspec.cli`.
-
-External tools the Python version shells out to: `samtools`, and FastK's `FastK`/`Logex`/`Histex`/
-`Tabex` (github.com/thegenemyers/FASTK). Ploidyspec finds them three ways, tried in
-order:
-1. `--samtools <path>` / `--fastk-dir <path>` (a directory containing the FastK
-   binaries) passed explicitly.
-2. Directories inside the repo checkout matching `samtools*` / `FASTK*` (e.g.
-   `samtools-1.24/samtools`, `FASTK-1.2/FastK` — see `.gitignore`).
-3. `$PATH` (what the conda environment provides).
-
-**mmkt (optional, recommended for the Python version).** When [mmkt](https://crates.io/crates/mmkt) is on
-`$PATH` (or `$PLOIDYSPEC_MMKT` names it), the whole-chromosome matrix, the windowed
-comparisons, the homeology map and the fusion profiles use `mmkt shared` and `mmkt
-windows` instead of FastK's Logex and Profex: one pass over all tables instead of one
-FastK run per pair, with no temporary files. The results are the same, file for file
-(checked on 11 simulated genomes and 6 panel species, `dev/golden/`). `mmkt compat` can
-also stand in for FastK's programs altogether (`dev/golden/` shows wrappers for
-`--fastk-dir`). `PLOIDYSPEC_MMKT=0` keeps FastK throughout.
+or `cargo install ploidyspec` from crates.io, or a release binary for macOS or Linux from
+the GitHub releases page. `ploidyspec` needs nothing else at run time: it reads the
+FASTAs and counts k-mers itself. `ploidyspec-plots` draws the figures from the tables;
+`ploidyspec all` runs it before writing the report when it is on `$PATH` (or named by
+`$PLOIDYSPEC_PLOTS`). Without it every table is still written; the figures can be drawn
+later with `ploidyspec-plots --outdir DIR` followed by `ploidyspec report --outdir DIR`.
+`ploidyspec check` says whether it was found; `ploidyspec --version` prints the
+version. Cloning the full history downloads about 1 GB, almost all of it the panel's
+old results, hence `--depth 1`.
 
 ## Naming your chromosome-scale sequences
 
@@ -151,7 +131,8 @@ single file contains multiple haplotype copies distinguished by header (matched 
 
 ## Testing on simulated genomes
 
-`ploidyspec-py simulate --outdir sims` writes five synthetic assemblies with a known
+`ploidyspec-py simulate --outdir sims` (from the archived Python version, `pip install
+./archive/python`) writes five synthetic assemblies with a known
 answer — diploid, autotetraploid (as four haplotypes, and as two haplotypes with each
 chromosome numbered twice), allotetraploid, and a partially rediploidized
 autotetraploid (a whole-chromosome lineage split, a regional split, one placed and
@@ -161,16 +142,17 @@ whole pipeline on all five and checks it recovers the truth (needs samtools + Fa
 about 25 minutes):
 
 ```
-python3 -m unittest discover -s tests                         # unit tests, seconds
-PLOIDYSPEC_E2E=1 python3 -m unittest tests.test_end_to_end    # end-to-end (Python version)
-(cd rust && cargo test)                                       # the Rust version's unit tests
-PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=$(which ploidyspec) python3 -m unittest tests.test_end_to_end
-                                                              # end-to-end, the Rust binary
+cargo test                                                    # unit tests, seconds
+python3 -m unittest discover -s plots/tests                   # ploidyspec-plots
+PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=$(which ploidyspec) \
+  python3 -m unittest discover -s archive/python/tests -p test_end_to_end.py   # end-to-end
 ```
 
-The Rust version's outputs are checked against the Python version's on the eleven
-simulated genomes and six panel species by the golden harness in `dev/golden/`
-(see its README for what was compared and the results).
+The end-to-end test lives with the archived Python version, whose `simulate` it uses,
+and runs the binary `PLOIDYSPEC_BIN` names (without it, the archived Python version).
+The Rust version's outputs were checked against the Python version's on the eleven
+simulated genomes and six panel species by the golden harness in `dev/golden/` (see its
+README for what was compared and the results).
 
 ## Pipeline stages
 
@@ -180,7 +162,7 @@ Cheap stages, always run by `all`:
 2. **kmers** — canonical k-mer table per unit (FastK's table format, counted with mmkt).
 3. **matrix** — all-vs-all whole-chromosome Mash-corrected k-mer distance, ploidy
    summary, homologous-chromosome-pair report, clustered + contrast heatmaps. Includes an
-   automatic correctness check (`chrom_reconcile.py`) for cross-file chromosome-number
+   automatic correctness check (`src/reconcile.rs`) for cross-file chromosome-number
    mislabeling — see `OUTPUTS.md` if a run reports corrections. A haplotype file
    holding two chromosome sets under different numbers (an AAB triploid assembled as
    A+B in one file) is split into an extra copy, so odd ploidy reads as three copies.
@@ -296,7 +278,7 @@ https://github.com/KamilSJaron/k-mer-approaches-for-biodiversity-genomics/wiki/S
 The panel of assemblies this was developed and calibrated on (per-species results,
 manifests, the Sanger Tree of Life LSF workflows, panel tables and figures) is in a
 separate repository, ploidyspec-results, so that this one holds the tool, its tests
-and its simulations only. Its `./ploidyspec.sh` runs this checkout.
+and its simulations only. Its workflows call `ploidyspec` from `$PATH`.
 
 ## Licence
 
