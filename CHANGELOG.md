@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- mmkt 0.6.0, which moves to mmft 0.9.0 (the build no longer carries two copies of
+  mmft) and mmst 0.3.1. Outputs unchanged: the 11 simulated genomes give the same
+  1,242 files, byte for byte.
+
 ## 0.4.0 (Cercocarpus), 2026-12-17
 
 - **ploidyspec is now a Rust program.** The repository is the crate (`cargo install

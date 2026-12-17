@@ -25,7 +25,7 @@ clap = { version = "4.5", features = ["derive", "wrap_help"] }
 # which the regex crate does not support
 fancy-regex = "0.14"
 mmft = { version = "0.9.0", default-features = false }
-mmkt = { version = "0.5.0", default-features = false }
+mmkt = { version = "0.6.0", default-features = false }
 # exact rational arithmetic for Python's statistics.mean / pstdev (src/pynum.rs)
 num-bigint = "0.4"
 num-traits = "0.2"
