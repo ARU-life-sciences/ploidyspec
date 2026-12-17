@@ -57,7 +57,14 @@ enum Stage {
     /// -> summary -> plots -> report (see --with-* and --full for the opt-in stages)
     All(AllArgs),
     /// what the run needs, and whether the figures can be drawn (ploidyspec-plots)
-    Check,
+    Check {
+        /// accepted for compatibility with the Python version; nothing is shelled out to
+        #[arg(long, hide = true)]
+        samtools: Option<PathBuf>,
+        /// accepted for compatibility with the Python version; nothing is shelled out to
+        #[arg(long, hide = true)]
+        fastk_dir: Option<PathBuf>,
+    },
     /// delete a species' k-mer tables, per-chromosome FASTAs and temp dirs (the bulk of its
     /// disk use), keeping all outputs
     Cleanup {
@@ -549,7 +556,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.stage {
         Stage::All(a) => all_stages(&a)?,
-        Stage::Check => check()?,
+        Stage::Check { .. } => check()?,
         Stage::Cleanup { outdir } => cleanup_stage(&outdir)?,
         Stage::Prepare(c) => prepare_stage(&c)?,
         Stage::Kmers(c) => kmers::kmers(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,

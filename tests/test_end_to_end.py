@@ -1,14 +1,19 @@
 """
 End-to-end: simulate genomes with a known answer, run `ploidyspec all` on each,
-check the pipeline recovers it. Needs samtools + FastK on PATH and takes a few
-minutes, so it only runs when PLOIDYSPEC_E2E=1:
+check the pipeline recovers it. Takes a few minutes, so it only runs when
+PLOIDYSPEC_E2E=1. By default it runs the Python version (samtools + FastK on PATH):
 
     PLOIDYSPEC_E2E=1 python3 -m unittest tests.test_end_to_end
+
+and with PLOIDYSPEC_BIN the Rust binary instead (needs neither):
+
+    PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=rust/target/release/ploidyspec python3 -m unittest tests.test_end_to_end
 """
 
 import csv
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,7 +25,17 @@ from ploidyspec.panel import build_panel
 from ploidyspec.simulate import SCENARIOS, simulate
 
 TOOLS = ("samtools", "FastK", "Logex", "Histex", "Tabex", "Profex")
-ENABLED = os.environ.get("PLOIDYSPEC_E2E") == "1" and all(shutil.which(t) for t in TOOLS)
+BIN = os.environ.get("PLOIDYSPEC_BIN")
+ENABLED = os.environ.get("PLOIDYSPEC_E2E") == "1" and bool(BIN or all(shutil.which(t) for t in TOOLS))
+SKIP = "set PLOIDYSPEC_E2E=1, with PLOIDYSPEC_BIN or samtools + FastK on PATH"
+
+
+def run(argv):
+    """One ploidyspec command line: the binary PLOIDYSPEC_BIN names, else the Python version."""
+    if BIN:
+        subprocess.run([BIN] + argv, check=True)
+    else:
+        main(argv)
 N_CHROM = 7
 SIM_PARAMS = dict(n_chrom=N_CHROM, chrom_len=800_000)
 RUN_ARGS = ["--k", "15,23", "--min-len", "400000", "--window", "100000",
@@ -35,25 +50,28 @@ def read_tsv(path):
         return list(csv.DictReader(f, delimiter="\t"))
 
 
-@unittest.skipUnless(ENABLED, "set PLOIDYSPEC_E2E=1 with samtools + FastK on PATH")
+@unittest.skipUnless(ENABLED, SKIP)
 class TestEndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="ploidyspec_e2e_")
         simulate("all", cls.tmp, seed=7, params=SIM_PARAMS)
         for name in SCENARIOS:
-            main(["all", "--manifest", os.path.join(cls.tmp, name, "manifest.tsv"),
+            run(["all", "--manifest", os.path.join(cls.tmp, name, "manifest.tsv"),
                   "--outdir", os.path.join(cls.tmp, "results", name)] + RUN_ARGS)
         # segmental_shared_te: the default (repeat-capped) map, against one with every k-mer kept
         shared = os.path.join(cls.tmp, "results", "segmental_shared_te")
         every = os.path.join(cls.tmp, "shared_te_all_kmers")
         shutil.copytree(shared, every, symlinks=True)
-        main(["windowed-homeologs", "--outdir", every, "--map-only", "--window", "100000",
+        run(["windowed-homeologs", "--outdir", every, "--map-only", "--window", "100000",
               "--min-segment-bp", "200000", "--threads", "4", "--map-max-count", "0"])
         shutil.copy(os.path.join(every, "homeologs", "homeology_map_summary.tsv"),
                     os.path.join(shared, "homeologs", "homeology_map_summary.all_kmers.tsv"))
         shutil.rmtree(every, ignore_errors=True)
-        build_panel(os.path.join(cls.tmp, "results"), os.path.join(cls.tmp, "panel"))
+        if BIN:
+            run(["panel", "--results", os.path.join(cls.tmp, "results"), "--outdir", os.path.join(cls.tmp, "panel")])
+        else:
+            build_panel(os.path.join(cls.tmp, "results"), os.path.join(cls.tmp, "panel"))
 
     @classmethod
     def tearDownClass(cls):
@@ -200,7 +218,7 @@ class TestEndToEnd(unittest.TestCase):
         self.assertTrue(rows["chr01"]["split_segments_ibd"] or rows["chr01"]["dist_split_ibd"])
         unmasked = os.path.join(self.tmp, "ibd_unmasked")
         shutil.copytree(out, unmasked, symlinks=True)
-        main(["rediploidization", "--manifest", os.path.join(self.tmp, "autotetraploid_ibd", "manifest.tsv"),
+        run(["rediploidization", "--manifest", os.path.join(self.tmp, "autotetraploid_ibd", "manifest.tsv"),
               "--outdir", unmasked, "--ibd-ratio", "0"] + RUN_ARGS[:10] + ["--threads", "4"])
         states = {r["chrom"]: r["copy_state"] for r in
                   read_tsv(os.path.join(unmasked, "rediploidization", "rediploidization_by_chrom.tsv"))}
@@ -259,7 +277,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipUnless(ENABLED, "set PLOIDYSPEC_E2E=1 with samtools + FastK on PATH")
+@unittest.skipUnless(ENABLED, SKIP)
 class TestRerunOnChangedAssembly(unittest.TestCase):
     """A re-run on a changed assembly in the same output directory must rebuild
     the cached per-unit FASTA, not reuse it by name (drLytSali1, 2026-09)."""
@@ -279,8 +297,8 @@ class TestRerunOnChangedAssembly(unittest.TestCase):
                     m.write(f"{path}\t{hap}\n")
             out = os.path.join(tmp, "out")
             stage = ["--manifest", manifest, "--outdir", out, "--min-len", "10000", "--k", "15"]
-            main(["prepare"] + stage)
-            main(["kmers"] + stage)
+            run(["prepare"] + stage)
+            run(["kmers"] + stage)
             # new assembly: HAP2's chr1 and chr2 sequences exchanged under the same names
             recs = haps["HAP2"]
             write_fasta(os.path.join(tmp, "HAP2.fa"),
@@ -288,8 +306,8 @@ class TestRerunOnChangedAssembly(unittest.TestCase):
             for f in os.listdir(tmp):
                 if f.startswith("HAP2.fa."):
                     os.remove(os.path.join(tmp, f))
-            main(["prepare"] + stage)
-            main(["kmers"] + stage)
+            run(["prepare"] + stage)
+            run(["kmers"] + stage)
             with open(os.path.join(out, "chroms", "HAP2_chr01.fa")) as f:
                 f.readline()
                 cached = "".join(line.strip() for line in f)
@@ -299,7 +317,7 @@ class TestRerunOnChangedAssembly(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-@unittest.skipUnless(ENABLED, "set PLOIDYSPEC_E2E=1 with samtools + FastK on PATH")
+@unittest.skipUnless(ENABLED, SKIP)
 class TestAutoNumberingEndToEnd(unittest.TestCase):
     """Assemblies with no chromosome names at all (ROADMAP 1.7): headers are
     replaced by arbitrary contig names and the sequences shuffled. ploidyspec
@@ -339,7 +357,7 @@ class TestAutoNumberingEndToEnd(unittest.TestCase):
                 manifest.append(f"{out}\t{hap}\n")
             with open(os.path.join(dst, "manifest.tsv"), "w") as f:
                 f.writelines(manifest)
-            main(["all", "--manifest", os.path.join(dst, "manifest.tsv"),
+            run(["all", "--manifest", os.path.join(dst, "manifest.tsv"),
                   "--outdir", os.path.join(dst, "out")] + RUN_ARGS)
 
     @classmethod

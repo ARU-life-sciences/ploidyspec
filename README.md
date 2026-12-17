@@ -164,6 +164,8 @@ about 25 minutes):
 python3 -m unittest discover -s tests                         # unit tests, seconds
 PLOIDYSPEC_E2E=1 python3 -m unittest tests.test_end_to_end    # end-to-end (Python version)
 (cd rust && cargo test)                                       # the Rust version's unit tests
+PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=$(which ploidyspec) python3 -m unittest tests.test_end_to_end
+                                                              # end-to-end, the Rust binary
 ```
 
 The Rust version's outputs are checked against the Python version's on the eleven

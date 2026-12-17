@@ -20,6 +20,22 @@ jobs:
       - run: cargo test
       - run: cargo build --release && ./target/release/ploidyspec --version && ./target/release/ploidyspec check
 
+  rust-end-to-end:
+    # the end-to-end truth tests on the Rust binary (simulated genomes from the Python
+    # package's simulate; no samtools or FastK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cargo build --release --manifest-path rust/Cargo.toml
+      - run: pip install .
+      - run: >-
+          PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=$PWD/rust/target/release/ploidyspec MPLCONFIGDIR=$RUNNER_TEMP
+          python -m unittest tests.test_end_to_end -v
+
   lint:
     runs-on: ubuntu-latest
     steps:
