@@ -28,7 +28,10 @@
   pass) as well as on the Python version, and CI runs them, with the Rust unit tests
   on Linux and macOS.
 - **The Python version is kept as the reference** and installs as `ploidyspec-py`
-  (was `ploidyspec`); `./ploidyspec.sh` still runs it from a checkout.
+  (was `ploidyspec`); `./ploidyspec.sh` still runs it from a checkout. Its
+  te-subgenomes stage now runs on Python 3.14 and later, and on macOS: its worker
+  processes are forked explicitly (they failed with `KeyError: 'k'` under the newer
+  default start methods).
 
 ## 0.3.0 (Waitzia), 2026-12-12
 

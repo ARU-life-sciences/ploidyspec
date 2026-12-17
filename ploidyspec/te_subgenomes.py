@@ -52,7 +52,7 @@ import csv
 import glob
 import os
 from collections import defaultdict
-from multiprocessing import Pool
+import multiprocessing
 
 import numpy as np
 
@@ -70,6 +70,9 @@ POSITIVE = "subgenome_specific_repeats"
 CHUNK = 20_000_000
 
 G = {}  # worker globals (set before fork)
+# the workers read G, set in the parent before each pool starts, so they must be
+# forked: Python 3.14 made forkserver the default on Linux (and macOS uses spawn)
+Pool = multiprocessing.get_context("fork").Pool
 
 
 def read_fasta_codes(path, seq_id):
