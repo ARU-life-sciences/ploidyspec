@@ -70,6 +70,87 @@ fn pair_markers(a: &mmkt::Table, b: &mmkt::Table, min_count: u16, min_ratio: f64
     Ok((markers, na, nb, hca, hcb))
 }
 
+/// The marker rules `marker_rules` tallies, in its output order.
+pub const MARKER_RULES: [&str; 5] = ["floor", "raw2", "raw4", "e1", "e2"];
+
+/// (research, dev/te_marker_rules/) Every same-chromosome pair's markers under several
+/// rules, from one enrich pass per pair, written to `out` (one row per pair and rule):
+///
+/// - floor: the te-markers rule: counts below --min-count read as 0, then 2x;
+/// - raw2, raw4: the larger count >= --min-count, then 2x (4x) on the true counts;
+/// - e1, e2: the larger count >= --min-count and |E| >= 1 (2), with enrich's
+///   E = log2((a+1)/N_A) - log2((b+1)/N_B), N the tables' sums of counts.
+///
+/// The high-copy counts (k-mers >= --min-count in each copy, the te_marker_fraction
+/// denominator) are the same for every rule. Reads the outdir's marker-k tables and
+/// writes nothing there.
+pub fn marker_rules(outdir: &Path, out: &Path, marker_k: usize, min_count: u16, threads: usize) -> Result<()> {
+    let units = load_sequences(&outdir.join("sequences.tsv"))?;
+    let mut groups: BTreeMap<i64, Vec<UnitRow>> = BTreeMap::new();
+    for u in units {
+        groups.entry(u["chrom"].trim().parse()?).or_default().push(u);
+    }
+    let mut text = pycsv::row(&["unit_a", "unit_b", "chrom", "rule", "n_markers_a", "n_markers_b", "n_highcopy_a", "n_highcopy_b"]);
+    let mc = min_count as u32;
+    for (chrom, group) in &groups {
+        let mut group = group.clone();
+        group.sort_by(|a, b| a["hap"].cmp(&b["hap"]));
+        if group.len() < 2 {
+            continue;
+        }
+        let tables = group
+            .iter()
+            .map(|u| mmkt::Table::open(ktab_prefix_path(outdir, &u["unit_id"], marker_k)))
+            .collect::<Result<Vec<_>, _>>()?;
+        for i in 0..group.len() {
+            for j in (i + 1)..group.len() {
+                let opts = mmkt::enrich::EnrichOptions { min_max: min_count, min_abs_log2: 0.0, threads, ..Default::default() };
+                let mut buf = Vec::new();
+                mmkt::enrich::enrich_pair(&tables[i], &tables[j], &opts, &mut buf)?;
+                let (mut n, mut hca, mut hcb) = ([[0usize; 2]; MARKER_RULES.len()], 0usize, 0usize);
+                for line in std::str::from_utf8(&buf)?.lines().skip(1) {
+                    let mut f = line.split('\t').skip(1);
+                    let (Some(ca), Some(cb), Some(e)) = (f.next(), f.next(), f.next()) else { bail!("enrich: bad line {line:?}") };
+                    let (ca, cb, e): (u32, u32, f64) = (ca.parse()?, cb.parse()?, e.parse()?);
+                    hca += (ca >= mc) as usize;
+                    hcb += (cb >= mc) as usize;
+                    let (fa, fb) = (if ca >= mc { ca } else { 0 }, if cb >= mc { cb } else { 0 });
+                    let ratio = |x: u32, y: u32, r: f64| -> Option<usize> {
+                        if x as f64 >= r * y.max(1) as f64 {
+                            Some(0)
+                        } else if y as f64 >= r * x.max(1) as f64 {
+                            Some(1)
+                        } else {
+                            None
+                        }
+                    };
+                    let score = |t: f64| if e >= t { Some(0) } else if e <= -t { Some(1) } else { None };
+                    for (r, side) in [ratio(fa, fb, 2.0), ratio(ca, cb, 2.0), ratio(ca, cb, 4.0), score(1.0), score(2.0)].into_iter().enumerate() {
+                        if let Some(s) = side {
+                            n[r][s] += 1;
+                        }
+                    }
+                }
+                for (r, rule) in MARKER_RULES.iter().enumerate() {
+                    text.push_str(&pycsv::row(&[
+                        group[i]["unit_id"].clone(),
+                        group[j]["unit_id"].clone(),
+                        format!("chr{chrom:02}"),
+                        rule.to_string(),
+                        n[r][0].to_string(),
+                        n[r][1].to_string(),
+                        hca.to_string(),
+                        hcb.to_string(),
+                    ]));
+                }
+            }
+        }
+        log(&format!("marker rules: chr{chrom:02} ({} copies)", group.len()));
+    }
+    fs::write(out, text)?;
+    Ok(())
+}
+
 pub fn te_markers(outdir: &Path, marker_k: usize, min_count: u16, min_ratio: f64, threads: usize) -> Result<()> {
     let seq_tsv = outdir.join("sequences.tsv");
     if !seq_tsv.exists() {

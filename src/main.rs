@@ -124,6 +124,21 @@ enum Stage {
         #[arg(long)]
         outdir: PathBuf,
     },
+    /// (research) every same-chromosome pair's TE markers under several marker rules
+    /// (dev/te_marker_rules/); reads OUTDIR's marker-k tables, writes OUT only
+    #[command(hide = true)]
+    TeMarkerRules {
+        #[arg(long)]
+        outdir: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = te_markers::DEFAULT_MARKER_K)]
+        marker_k: usize,
+        #[arg(long, default_value_t = te_markers::DEFAULT_MIN_COUNT)]
+        min_count: u16,
+        #[arg(long)]
+        threads: Option<usize>,
+    },
     /// (testing) chrom-label reconciliation alone: OUTDIR/sequences.tsv against a
     /// distance matrix (one row per line, tab-separated, full precision)
     #[command(hide = true)]
@@ -575,6 +590,9 @@ fn main() -> Result<()> {
         }
         Stage::WindowedHomeologs(c) => windowed_homeologs_stage(&c)?,
         Stage::Structure { outdir } => structure::structure(&outdir)?,
+        Stage::TeMarkerRules { outdir, out, marker_k, min_count, threads: t } => {
+            te_markers::marker_rules(&outdir, &out, marker_k, min_count, threads(t))?
+        }
         Stage::Reconcile { outdir, distance } => {
             let seq_tsv = outdir.join("sequences.tsv");
             let mut units = kmers::load_sequences(&seq_tsv)?;

@@ -1,0 +1,32 @@
+# species	source	label	why
+ddMalSylv1	results	diploid	confirmed diploid (the user)
+lpTriTurg1	results	allo_homologs	durum wheat; same-number copies are homologs within a subgenome
+lpTriTurg1_AB	results	allo_homeologs	durum wheat A against B as one chromosome number: homeolog pairs
+daGleHede1	results	allo_homologs	allo anchor; same-number copies are homologs
+drTriRepe1	results	allo_homologs	allo anchor; same-number copies are homologs
+drSorDevo1	results	allo_homologs	allo anchor; same-number copies are homologs
+drMyrSpic1	results	allo_homologs	allo anchor; same-number copies are homologs
+SchCurv1	results	auto	auto anchor (snow carp)
+SchYoun1	results	auto	auto anchor (snow carp)
+drLytSali1	results	auto	auto anchor
+drSorBris1	results	te_subgenomes	te-subgenomes: subgenome_specific_repeats
+icStrMela3	results	te_subgenomes	te-subgenomes: subgenome_specific_repeats
+daHieSnow1	results	te_subgenomes	te-subgenomes: subgenome_specific_repeats
+ddHypMacu1	results	te_subgenomes	te-subgenomes: subgenome_specific_repeats
+drRosCani1	results	te_subgenomes	te-subgenomes: subgenome_specific_repeats
+ddHypPerf1	results	te_subgenomes	te-subgenomes: subgenome_specific_repeats
+ddEmpNigr1	results	other	te-subgenomes: none_disagrees_with_distance
+drAriEdul1	results	other	te-subgenomes: none_disagrees_with_distance
+drAlcMoll1	results	other	te-subgenomes: none_too_few_sets
+ddLepDrab1	results	other	te-subgenomes: none_disagrees_with_distance
+ddHesMatr1	results	other	te-subgenomes: none_disagrees_with_distance
+ddSalTria1	results	none	te-subgenomes: none
+drLotTenu1	results	other	te-subgenomes: none_disagrees_with_distance
+dhCarBetu1	results	none	te-subgenomes: none
+daBudDavi1	results	other	te-subgenomes: none_disagrees_with_distance
+daGalBore1	results	none	te-subgenomes: none
+dhBetPube1	results	none	te-subgenomes: none
+ddSalMyrs1	results	none	te-subgenomes: none
+sim_allotriploid_one_file	golden	sim_allo	simulated AAB: the B copy is a homeolog of the A copies
+sim_autotetraploid	golden	sim_auto	simulated autotetraploid
+sim_allotetraploid	golden	sim_allo_homologs	simulated allotetraploid; subgenomes on different numbers
