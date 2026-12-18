@@ -133,10 +133,22 @@ struct IndexRow {
     fraction: f64,
 }
 
-/// The TE-marker split of two lineages as a contrast, (cross - within) / (cross + within)
-/// of their mean marker fractions: 0 no split, 1 markers only across the lineages, and
-/// defined where the within fraction is 0 (a ratio is not). A cross/within ratio r is
-/// the contrast (r - 1) / (r + 1): 2x is 1/3.
+/// Added to the denominator of the TE contrast, so that two marker fractions both near 0
+/// (a lineage split read from a few hundred k-mers) do not make a large contrast: on the
+/// panel, chromosomes with within and cross fractions of 0.000-0.006 had plain contrasts
+/// of 0.4-1.0 (dev/te_marker_rules/).
+pub const TE_CONTRAST_PSEUDO: f64 = 0.02;
+
+/// The TE-marker split of two lineages, (cross - within) / (cross + within + 0.02) of
+/// their mean marker fractions: 0 no split, positive more markers across the lineages
+/// than within them, at most cross / (cross + 0.02). With fractions well above 0.02 it is
+/// the plain contrast, where 1/3 is twice the markers across as within.
+pub fn te_contrast(within: f64, cross: f64) -> f64 {
+    (cross - within) / (cross + within + TE_CONTRAST_PSEUDO)
+}
+
+/// The plain contrast (r - 1) / (r + 1) of a cross/within ratio r: how a TE threshold
+/// given as a ratio (--te-split, before 0.5.0) is read.
 pub fn ratio_to_contrast(r: f64) -> f64 {
     if r.is_infinite() {
         1.0
@@ -145,23 +157,16 @@ pub fn ratio_to_contrast(r: f64) -> f64 {
     }
 }
 
-/// The cross/within ratio of a contrast (infinite at 1).
-pub fn contrast_to_ratio(c: f64) -> f64 {
-    if c >= 1.0 {
-        f64::INFINITY
-    } else {
-        (1.0 + c) / (1.0 - c)
-    }
+/// (within, cross) mean marker fractions of a te_marker_fraction_by_lineage.tsv row
+/// (every version writes them, so outputs from before 0.5.0 read the same way).
+pub fn lineage_fractions(r: &HashMap<String, String>) -> Option<(f64, f64)> {
+    let f = |k: &str| r.get(k).filter(|v| !v.is_empty()).and_then(|v| v.parse::<f64>().ok());
+    Some((f("within_te_marker_fraction")?, f("cross_te_marker_fraction")?))
 }
 
-/// The contrast of a te_marker_fraction_by_lineage.tsv row: split_contrast, or for
-/// outputs from before 0.5.0 their split_ratio converted.
+/// The TE contrast of a by-lineage row, from its fractions.
 pub fn lineage_contrast(r: &HashMap<String, String>) -> Option<f64> {
-    match (r.get("split_contrast"), r.get("split_ratio")) {
-        (Some(c), _) if !c.is_empty() => c.parse().ok(),
-        (None, Some(s)) if !s.is_empty() => s.parse().ok().map(ratio_to_contrast),
-        _ => None,
-    }
+    lineage_fractions(r).map(|(w, c)| te_contrast(w, c))
 }
 
 pub fn subgenome_report(outdir: &Path) -> Result<()> {
@@ -186,7 +191,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
     ]);
     let mut index = Vec::new();
     let (mut win_rows, mut anomalous): (Vec<Vec<String>>, Vec<Vec<String>>) = (Vec::new(), Vec::new());
-    let mut win_cache: HashMap<String, Option<Vec<HashMap<String, String>>>> = HashMap::new();
+    let mut win_cache: HashMap<String, Option<Vec<(HashMap<String, String>, f64)>>> = HashMap::new();
     for r in &rows {
         let (ua, ub, chrom) = (&r["unit_a"], &r["unit_b"], &r["chrom"]);
         let (na, nb): (i64, i64) = (r["n_markers_a"].parse()?, r["n_markers_b"].parse()?);
@@ -196,9 +201,9 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
         // windowed_distance_cv: unit_a's windows against unit_b in windowed_<chrom>.tsv
         let wrows = win_cache
             .entry(chrom.clone())
-            .or_insert_with(|| fs::read_to_string(outdir.join("windowed").join(format!("windowed_{chrom}.tsv"))).ok().map(|t| pycsv::dict_rows(&t)));
+            .or_insert_with(|| fs::read_to_string(outdir.join("windowed").join(format!("windowed_{chrom}.tsv"))).ok().map(|t| crate::windowed::window_rows(&t)));
         let cv = wrows.as_ref().and_then(|w| {
-            let vals: Vec<f64> = w.iter().filter(|x| &x["unit_a"] == ua && &x["unit_b"] == ub).map(|x| x["distance"].parse().unwrap()).collect();
+            let vals: Vec<f64> = w.iter().filter(|(x, _)| &x["unit_a"] == ua && &x["unit_b"] == ub).map(|(_, d)| *d).collect();
             if vals.len() < 2 {
                 return None;
             }
@@ -292,7 +297,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
             cross.len().to_string(),
             fmt_f(wm, 6),
             fmt_f(cm, 6),
-            if wm + cm > 0.0 { fmt_f((cm - wm) / (cm + wm), 4) } else { String::new() },
+            fmt_f(te_contrast(wm, cm), 4),
             flag_low_content(&units, &lengths, &highcopy).join(","),
             flag_high_density(&units, &lengths, &highcopy).join(","),
         ]));
@@ -331,23 +336,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn contrast_and_ratio() {
+    fn te_contrast_shrinks_small_fractions() {
+        // fractions well above 0.02: close to the plain contrast (1/3 at 2x)
+        assert!((te_contrast(0.3, 0.6) - 0.3 / 0.92).abs() < 1e-12);
+        // ddSalTria1 chr08 on the panel: 0.0000 within, 0.0015 cross (plain contrast 1.0)
+        assert!(te_contrast(0.0, 0.0015) < 0.1);
+        assert_eq!(te_contrast(0.0, 0.0), 0.0);
+        assert!(te_contrast(0.2, 0.1) < 0.0);
         assert!((ratio_to_contrast(2.0) - 1.0 / 3.0).abs() < 1e-12);
-        assert_eq!(ratio_to_contrast(1.0), 0.0);
         assert_eq!(ratio_to_contrast(f64::INFINITY), 1.0);
-        assert_eq!(contrast_to_ratio(1.0), f64::INFINITY);
-        for r in [0.5, 1.0, 1.7, 2.0, 13.0] {
-            assert!((contrast_to_ratio(ratio_to_contrast(r)) - r).abs() < 1e-9, "{r}");
-        }
     }
 
     #[test]
     fn lineage_contrast_reads_old_and_new_tables() {
-        let row = |k: &str, v: &str| -> HashMap<String, String> { [(k.to_string(), v.to_string())].into_iter().collect() };
-        assert_eq!(lineage_contrast(&row("split_contrast", "0.5000")), Some(0.5));
-        // before 0.5.0: a ratio, converted
-        assert!((lineage_contrast(&row("split_ratio", "2.00")).unwrap() - 1.0 / 3.0).abs() < 1e-12);
-        assert_eq!(lineage_contrast(&row("split_contrast", "")), None);
-        assert_eq!(lineage_contrast(&row("split_ratio", "")), None);
+        let row = |w: &str, c: &str, extra: (&str, &str)| -> HashMap<String, String> {
+            [("within_te_marker_fraction", w), ("cross_te_marker_fraction", c), extra].into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        };
+        // a 0.5.0 table and one from before it (split_ratio) read alike, from the fractions
+        let new = lineage_contrast(&row("0.124824", "0.121162", ("split_contrast", "-0.0136"))).unwrap();
+        let old = lineage_contrast(&row("0.124824", "0.121162", ("split_ratio", "0.97"))).unwrap();
+        assert_eq!(new, old);
+        assert!((new - te_contrast(0.124824, 0.121162)).abs() < 1e-15);
+        // the within fraction 0, where the ratio had no value
+        assert!(lineage_contrast(&row("0.000000", "0.059000", ("split_ratio", ""))).unwrap() > 0.7);
+        assert_eq!(lineage_contrast(&row("", "", ("split_ratio", ""))), None);
     }
 }

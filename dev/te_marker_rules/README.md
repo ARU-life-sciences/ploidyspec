@@ -60,3 +60,24 @@ ratio of means, which runs to 20-114 when the within fraction nears 0: with the 
 rule a bounded statistic (a log ratio with a pseudocount, or the difference) reads
 better. `e1` and `raw2` differ little here (same-number copies have similar sizes);
 `e1` also corrects for copies of unequal length.
+
+## On the panel (2026-12-18)
+
+`panel_run.sh` reran te-markers, subgenome-report, rediploidization and summary on node-
+local copies of the 82 panel species with te-markers outputs, under the floor rule and
+under the new default (`panel_compare.py`). The floor run gives every published copy state
+(1,804 of 1,804 chromosomes), so differences are the rule's alone.
+
+With the plain contrast (cross - within) / (cross + within), 30 chromosomes in 14 species
+changed copy state, all towards more TE support, and about 13 of them rested on two marker
+fractions near 0 (ddSalTria1 chr08: 0.0000 within, 0.0015 cross, contrast 1.0). The
+contrast was therefore shrunk, (cross - within) / (cross + within + 0.02): with it 20 of
+1,744 chromosomes in 12 species change (76 species; wheat and three slow species still
+running), every one on a cross-lineage marker fraction of at least 2.5%, and two
+one-copy-apart calls the floor artefacts had made (ddSalTria1 chr01, daBudDavi1 chr05)
+are dropped. Summary answers change in 12 species, mostly the TE answer by a chromosome or
+two; rediploidization's answer in three (daBudDavi1 and daGalBore1 "No sign yet" ->
+"Little sign", ddHypPerf1 "Little sign" -> "Likely under way"). The species medians keep
+the separation: te-subgenomes' positives 0.36-0.93 (drSorBris1 0.93, daHieSnow1 0.78),
+the auto anchors and "none" species at most 0.07.
+

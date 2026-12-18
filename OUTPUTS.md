@@ -488,10 +488,12 @@ haplotype copies, an automatic 2-way split of the copies by whole-chromosome
 distance (`matrix/whole_chrom_distance_matrix.csv`, reused — no new k-mer
 work), then `te_marker_fraction` averaged separately **within** each group
 versus **across** them, and their contrast `split_contrast` = (cross − within) ÷
-(cross + within): 0 is no structure, 1/3 is twice the markers across as within, 1 is
-markers only across (before 0.5.0 the column was `split_ratio` = cross ÷ within, which
-has no value when the within fraction is 0; the numbers in this paragraph are those
-ratios, from the floor marker rule). Exists because a
+(cross + within + 0.02): 0 is no structure, and with fractions well above 0.02, 1/3 is
+twice the markers across as within. The 0.02 keeps two fractions near 0, a split read
+from a few hundred k-mers, from making a large contrast (on the panel, chromosomes at
+0.000-0.006 had plain contrasts of 0.4-1.0). Before 0.5.0 the column was `split_ratio`
+= cross ÷ within, which has no value when the within fraction is 0; the numbers in this
+paragraph are those ratios, from the floor marker rule. Exists because a
 flat, unweighted genome-wide mean can hide real structure in a genome that's
 only *partly* resolved into two lineages — confirmed case: `SchCurv1`'s
 `chr19` (the one confirmed ancestral chromosome fusion in that species) has
@@ -829,8 +831,9 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
   floored), and decides the distance-split evidence; the `resolved_lineages` bar
   keeps `dist_split`, as that call also needs the floored split along most of the
   chromosome. Copies identical by descent share their TE insertions too, so
-  `te_contrast_ibd` scales the TE split, as a cross/within ratio, by unfloored /
-  floored within distance for the TE split's grouping, and decides the TE evidence. Both are blank, and the raw
+  `te_contrast_ibd` recomputes the TE contrast with the within-lineage marker fraction
+  scaled up by floored / unfloored within distance for the TE split's grouping, and
+  decides the TE evidence. Both are blank, and the raw
   values decide, on chromosomes with no floored window. IBD tracts must be at
   least half `--min-segment-bp` long. Simulated in `autotetraploid_ibd`.
 - `copy_state`: the reading for this chromosome number:

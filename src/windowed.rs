@@ -30,6 +30,37 @@ const MIN_CAPPED_KMER_FRAC: f64 = 0.1;
 
 /// 1-based inclusive windows over positions 1..=minlen; a short tail window is
 /// kept when at least max(1000, window / 10) long.
+/// Rows of a windowed table as (row, distance), as the Python version's
+/// common.window_rows reads them. Current tables carry a directional `distance`
+/// (-ln containment / k, along unit_a). Tables from before the position-free rewrite
+/// carry a symmetric `jaccard_distance` at equal coordinates: each such row is given
+/// once per direction (the second with unit_a/unit_b and hap_a/hap_b swapped), so
+/// readers see one format. Panel results from that time (ddHypPerf1's homeolog tracks,
+/// ddAraThal4's windowed_all.tsv) are read rather than panicking on a missing column.
+pub fn window_rows(text: &str) -> Vec<(HashMap<String, String>, f64)> {
+    let mut out = Vec::new();
+    for r in pycsv::dict_rows(text) {
+        if let Some(d) = r.get("distance") {
+            let d = d.parse().unwrap();
+            out.push((r, d));
+        } else {
+            let d: f64 = r["jaccard_distance"].parse().unwrap();
+            let mut swapped = r.clone();
+            swapped.insert("unit_a".into(), r["unit_b"].clone());
+            swapped.insert("unit_b".into(), r["unit_a"].clone());
+            for (to, from) in [("hap_a", "hap_b"), ("hap_b", "hap_a")] {
+                match r.get(from) {
+                    Some(v) => swapped.insert(to.into(), v.clone()),
+                    None => swapped.remove(to),
+                };
+            }
+            out.push((r, d));
+            out.push((swapped, d));
+        }
+    }
+    out
+}
+
 pub fn make_windows(minlen: i64, window: i64, step: i64) -> Vec<(i64, i64)> {
     let mut out = Vec::new();
     let min_tail = 1000.max(window / 10);
@@ -428,6 +459,22 @@ pub fn windowed_homeologs(outdir: &Path, o: &HomeologOptions) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_rows_reads_legacy_tables_both_ways() {
+        // ddHypPerf1's homeolog tracks (2026-08): a symmetric jaccard_distance, no distance
+        let legacy = "group\twin_start\twin_end\tunit_a\tunit_b\thap_a\thap_b\tchrom_a\tchrom_b\tjaccard_distance\r\n\
+                      chr01x05\t0\t250000\tHAP1_chr01\tHAP1_chr05\tHAP1\tHAP1\t1\t5\t0.993725\r\n";
+        let rows = window_rows(legacy);
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].0["unit_a"].as_str(), rows[0].0["unit_b"].as_str(), rows[0].1), ("HAP1_chr01", "HAP1_chr05", 0.993725));
+        assert_eq!((rows[1].0["unit_a"].as_str(), rows[1].0["unit_b"].as_str(), rows[1].1), ("HAP1_chr05", "HAP1_chr01", 0.993725));
+        // current tables: one row each, the directional distance
+        let current = "group\twin_start\twin_end\tunit_a\tunit_b\tdistance\r\nchr01\t0\t250000\tHAP1_chr01\tHAP2_chr01\t0.01\r\n";
+        let rows = window_rows(current);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, 0.01);
+    }
 
     #[test]
     fn control_pairs_like_python() {

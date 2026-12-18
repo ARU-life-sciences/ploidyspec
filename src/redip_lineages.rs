@@ -10,7 +10,7 @@ use std::path::Path;
 use crate::omap::OMap;
 use crate::pycsv;
 use crate::pynum::{self, fmt_f};
-use crate::subgenome_report::{bipartition_by_distance, contrast_to_ratio, lineage_contrast, ratio_to_contrast};
+use crate::subgenome_report::{bipartition_by_distance, lineage_fractions, te_contrast};
 
 pub type Win = (i64, OMap<String, f64>);
 pub type Track = OMap<i64, Win>;
@@ -50,9 +50,8 @@ pub struct Thresholds {
 pub fn load_windowed(outdir: &Path) -> Windowed {
     let mut out = Windowed::new();
     let Ok(text) = fs::read_to_string(outdir.join("windowed").join("windowed_all.tsv")) else { return out };
-    for r in pycsv::dict_rows(&text) {
+    for (r, d) in crate::windowed::window_rows(&text) {
         let label = r.get("group").cloned().unwrap_or_else(|| format!("chr{:02}", r["chrom"].parse::<i64>().unwrap()));
-        let d: f64 = r["distance"].parse().unwrap();
         let s: i64 = r["win_start"].parse().unwrap();
         let e: i64 = r["win_end"].parse().unwrap();
         let entry = out.entry_or(label, ByAnchor::new).entry_or(r["unit_a"].clone(), Track::new).entry_or(s, || (e, OMap::new()));
@@ -125,14 +124,16 @@ fn ibd_window_sums(by_anchor: Option<&ByAnchor>, group_a: &[String], ibd: (f64, 
     (cross_sum, within_sum, raw_sum)
 }
 
-/// The TE contrast with the within-lineage part corrected for identity by descent:
-/// as a cross/within ratio, scaled by raw / within of the windowed distances.
-fn ibd_corrected_te_contrast(te_contrast: f64, ba: Option<&ByAnchor>, group_a: &[String], ibd: (f64, f64)) -> f64 {
+/// The TE contrast with the within-lineage marker fraction corrected for identity by
+/// descent: scaled by floored / unfloored within distance of the windowed tracks (copies
+/// identical by descent share their TE insertions, so too few markers fall within).
+fn ibd_corrected_te_contrast(fractions: (f64, f64), ba: Option<&ByAnchor>, group_a: &[String], ibd: (f64, f64)) -> f64 {
+    let (w, c) = fractions;
     let (_, within, raw) = ibd_window_sums(ba, group_a, ibd);
     if within <= 0.0 || raw <= 0.0 || raw >= within {
-        return te_contrast;
+        return te_contrast(w, c);
     }
-    ratio_to_contrast(contrast_to_ratio(te_contrast) * raw / within)
+    te_contrast(w * within / raw, c)
 }
 
 fn ibd_corrected_split(ratio: f64, ba: Option<&ByAnchor>, group_a: &[String], ibd: (f64, f64)) -> f64 {
@@ -271,10 +272,10 @@ fn split_segments(track: &[(i64, i64, f64)], threshold: f64, min_bp: i64) -> Vec
     segs.into_iter().filter(|(s, e)| e - s + 1 >= min_bp).collect()
 }
 
-/// {chrom: TE contrast} from te_marker_fraction_by_lineage.tsv.
-pub fn load_te_contrast(outdir: &Path) -> HashMap<String, f64> {
+/// {chrom: (within, cross) TE-marker fractions} from te_marker_fraction_by_lineage.tsv.
+pub fn load_te_fractions(outdir: &Path) -> HashMap<String, (f64, f64)> {
     fs::read_to_string(outdir.join("subgenomes").join("te_marker_fraction_by_lineage.tsv"))
-        .map(|t| pycsv::dict_rows(&t).into_iter().filter_map(|r| lineage_contrast(&r).map(|c| (r["chrom"].clone(), c))).collect())
+        .map(|t| pycsv::dict_rows(&t).into_iter().filter_map(|r| lineage_fractions(&r).map(|f| (r["chrom"].clone(), f))).collect())
         .unwrap_or_default()
 }
 
@@ -283,7 +284,7 @@ pub fn load_te_groups(outdir: &Path) -> HashMap<String, Vec<String>> {
         .map(|t| {
             pycsv::dict_rows(&t)
                 .into_iter()
-                .filter(|r| lineage_contrast(r).is_some() && r.get("group_a").is_some_and(|v| !v.is_empty()))
+                .filter(|r| lineage_fractions(r).is_some() && r.get("group_a").is_some_and(|v| !v.is_empty()))
                 .map(|r| (r["chrom"].clone(), r["group_a"].split(',').map(String::from).collect()))
                 .collect()
         })
@@ -591,7 +592,7 @@ pub struct LinRow {
     pub window_null: Option<f64>,
 }
 
-pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, te_contrast: &HashMap<String, f64>, t: &Thresholds, ibd: Option<(f64, f64)>, te_groups: &HashMap<String, Vec<String>>) -> BTreeMap<i64, LinRow> {
+pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, te_fractions: &HashMap<String, (f64, f64)>, t: &Thresholds, ibd: Option<(f64, f64)>, te_groups: &HashMap<String, Vec<String>>) -> BTreeMap<i64, LinRow> {
     let mut by_chrom: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     for (id, c) in units {
         by_chrom.entry(*c).or_default().push(id.clone());
@@ -599,7 +600,7 @@ pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, t
     let (mut rows, mut null) = (BTreeMap::new(), Vec::new());
     for (chrom, ids) in &by_chrom {
         let label = format!("chr{chrom:02}");
-        let mut row = LinRow { n_copies: ids.len(), te_contrast: te_contrast.get(&label).copied(), ..Default::default() };
+        let mut row = LinRow { n_copies: ids.len(), te_contrast: te_fractions.get(&label).map(|&(fw, fc)| te_contrast(fw, fc)), ..Default::default() };
         if let Some((ga, gb, balanced, ratio)) = split_lineages(ids, dist) {
             row.group_a = ga.join(",");
             row.group_b = gb.join(",");
@@ -623,9 +624,9 @@ pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, t
                 if let (Some(ibd), Some(r)) = (ibd, ratio) {
                     if ibd_frac != 0.0 {
                         row.dist_split_ibd = Some(ibd_corrected_split(r, ba, &ga, ibd));
-                        if let Some(te) = row.te_contrast {
+                        if let Some(&fr) = te_fractions.get(&label) {
                             let g = te_groups.get(&label).cloned().unwrap_or_else(|| ga.clone());
-                            row.te_contrast_ibd = Some(ibd_corrected_te_contrast(te, ba, &g, ibd));
+                            row.te_contrast_ibd = Some(ibd_corrected_te_contrast(fr, ba, &g, ibd));
                         }
                     }
                 }

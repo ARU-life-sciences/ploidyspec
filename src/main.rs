@@ -330,11 +330,12 @@ struct Common {
     /// rediploidization: whole-chromosome distance split threshold
     #[arg(long, default_value_t = 1.25)]
     dist_split: f64,
-    /// rediploidization: TE contrast a lineage split needs, (cross - within) / (cross + within)
-    /// of the TE-marker fractions [default: 1/3, twice the markers across lineages as within]
+    /// rediploidization: TE contrast a lineage split needs, (cross - within) / (cross + within
+    /// + 0.02) of the TE-marker fractions [default: 1/3, about twice the markers across
+    /// lineages as within]
     #[arg(long)]
     te_contrast: Option<f64>,
-    /// the TE threshold as a cross/within ratio (before 0.5.0), converted to --te-contrast
+    /// the TE threshold as a cross/within ratio (before 0.5.0), read as the plain contrast of that ratio
     #[arg(long, hide = true)]
     te_split: Option<f64>,
     /// rediploidization: windowed split threshold

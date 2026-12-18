@@ -36,12 +36,12 @@ type Wins = OMap<i64, (i64, OMap<String, f64>)>;
 fn load_tracks(path: &Path) -> OMap<(String, i64), Wins> {
     let mut out = OMap::new();
     let Ok(text) = fs::read_to_string(path) else { return out };
-    for r in pycsv::dict_rows(&text) {
+    for (r, d) in crate::windowed::window_rows(&text) {
         let key = (r["unit_a"].clone(), r["chrom_b"].parse::<i64>().unwrap());
         let s: i64 = r["win_start"].parse().unwrap();
         let e: i64 = r["win_end"].parse().unwrap();
         let entry = out.entry_or(key, Wins::new).entry_or(s, || (e, OMap::new()));
-        entry.1.insert(r["unit_b"].clone(), r["distance"].parse().unwrap());
+        entry.1.insert(r["unit_b"].clone(), d);
     }
     out
 }
@@ -50,8 +50,8 @@ fn load_tracks(path: &Path) -> OMap<(String, i64), Wins> {
 fn own_pair_tracks(path: &Path) -> OMap<(String, String), OMap<i64, f64>> {
     let mut out = OMap::new();
     let Ok(text) = fs::read_to_string(path) else { return out };
-    for r in pycsv::dict_rows(&text) {
-        out.entry_or((r["unit_a"].clone(), r["unit_b"].clone()), OMap::new).insert(r["win_start"].parse().unwrap(), r["distance"].parse().unwrap());
+    for (r, d) in crate::windowed::window_rows(&text) {
+        out.entry_or((r["unit_a"].clone(), r["unit_b"].clone()), OMap::new).insert(r["win_start"].parse().unwrap(), d);
     }
     out
 }

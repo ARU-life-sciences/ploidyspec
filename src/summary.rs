@@ -27,7 +27,7 @@ const LORE_MIN_BP: i64 = 4_000_000;
 const RESIDUAL_TERMINAL_ONLY: f64 = 0.9;
 const MIN_DUPLICATION_PAIRS: usize = 3;
 const STRONG_PAIR_Z: f64 = 5.0;
-/// A TE contrast this large is a strong TE split (cross/within 2x).
+/// A TE contrast this large is a strong TE split (about cross/within 2x).
 const TE_CONTRAST: f64 = 1.0 / 3.0;
 
 type Row = HashMap<String, String>;
@@ -763,7 +763,7 @@ fn answer_te(g: &G) -> Answer {
         let strong = g.te_contrasts.iter().filter(|s| **s >= TE_CONTRAST).count();
         let med = pynum::median(&g.te_contrasts);
         let ev = format!(
-            "TE contrast >= 0.33 (twice the markers across lineages as within) on {strong}/{} chromosomes (median {}); absolute te_marker_fraction {abs_frac} (reference only)",
+            "TE contrast >= 0.33 (more markers across lineages than within) on {strong}/{} chromosomes (median {}); absolute te_marker_fraction {abs_frac} (reference only)",
             g.te_contrasts.len(),
             fmt_f(med, 2)
         );

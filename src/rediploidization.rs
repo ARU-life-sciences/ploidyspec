@@ -610,7 +610,7 @@ pub fn rediploidization(outdir: &Path, k_values: &[usize], min_len: i64, t: &Thr
         ));
     }
     let id_chrom: Vec<(String, i64)> = units.iter().map(|u| (u.id.clone(), u.chrom)).collect();
-    let lineages = lin::chromosome_lineages(&id_chrom, &dist, &windowed, &lin::load_te_contrast(outdir), t, ibd, &lin::load_te_groups(outdir));
+    let lineages = lin::chromosome_lineages(&id_chrom, &dist, &windowed, &lin::load_te_fractions(outdir), t, ibd, &lin::load_te_groups(outdir));
     let switches = lin::lineage_switches(&id_chrom, &windowed, t.min_segment_bp);
     if !switches.is_empty() {
         log(&format!("rediploidization: lineage switches along {} chromosome(s)", switches.len()));
