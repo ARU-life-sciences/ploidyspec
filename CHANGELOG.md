@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **TE markers from the true counts (method change; outputs change).** te-markers
+  read every count below `--min-count` (100) as 0 before asking for 2x, so a k-mer
+  at 150 copies in one haplotype and 99 in the other was a marker; 13-92% of a
+  species' markers were such floor artefacts (41% in the diploid ddMalSylv1). Markers
+  are now called by mmkt enrich's score on the true counts, normalised by each copy's
+  k-mer total: `|E| >= log2(--min-ratio)`, with `--min-count` on the larger count
+  (`--marker-rule enrich`, the default; `--marker-rule floor` reproduces the old
+  markers byte for byte). On 28 panel species (`dev/te_marker_rules/`) the marker
+  fraction between homologous copies falls by about 40% (diploid 0.135 -> 0.079),
+  between wheat's A and B homeologs it keeps most of its value (0.418 -> 0.312), and
+  the lineage split of the six species te-subgenomes calls allo-like moves further
+  from the auto and "none" species' (smallest 1.69 -> 2.16 against largest 1.22 ->
+  1.17, as cross/within ratios).
+- **The TE split is a contrast.** `te_marker_fraction_by_lineage.tsv` reports
+  `split_contrast` = (cross - within) / (cross + within) of the TE-marker fractions in
+  place of `split_ratio` = cross / within: bounded (0 no split, 1/3 twice as many
+  markers across as within, 1 markers only across), and defined when the within
+  fraction is 0, which the new rule often gives in the clearest allo-like lineages
+  and where the ratio had no value. rediploidization's columns are `te_contrast` and
+  `te_contrast_ibd` (were `te_split`, `te_split_ibd`) and its threshold
+  `--te-contrast` (default 1/3, the old ratio threshold of 2; `--te-split RATIO` is
+  still accepted and converted); the panel's `te_contrast_median` replaces
+  `te_split_median`. Outputs from before 0.5.0 (with `split_ratio`) are still read,
+  converted.
 - mmkt 0.6.0, which moves to mmft 0.9.0 (the build no longer carries two copies of
   mmft) and mmst 0.3.1. Outputs unchanged: the 11 simulated genomes give the same
   1,242 files, byte for byte.

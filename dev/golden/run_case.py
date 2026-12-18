@@ -60,7 +60,8 @@ def main(arm, case):
     if arm.startswith("rust_all"):
         from run_rust import BIN as RUST
         env["PLOIDYSPEC_PLOTS"] = os.path.join(BIN, "ploidyspec-plots")
-        cmd = [RUST, "all", "--manifest", manifest, "--outdir", out] + args
+        # RUST_ALL_EXTRA: more flags for the Rust all, e.g. "--marker-rule floor"
+        cmd = [RUST, "all", "--manifest", manifest, "--outdir", out] + args + os.environ.get("RUST_ALL_EXTRA", "").split()
     with open(os.path.join(out, "golden_cmd.txt"), "w") as f:
         f.write(" ".join(repr(c) for c in cmd) + "\n")
     t0 = time.time()

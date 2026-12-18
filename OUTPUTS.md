@@ -419,11 +419,19 @@ in particular is expensive, ~8h for wheat's large chromosomes). Implements
 the Jaron/Cerca method
 (github.com/KamilSJaron/k-mer-approaches-for-biodiversity-genomics, linked
 in `README.md`): isolates k-mers that are both **high-copy**
-(repetitive/TE-like, count ≥ `--min-count`, default 100) and
+(repetitive/TE-like, count ≥ `--min-count`, default 100, in at least one copy) and
 **differentially represented** (≥ `--min-ratio`, default 2x) between two
 haplotype copies of the same chromosome — independent repeat-family
 expansion in each parental lineage is a much more targeted allopolyploidy
-signal than bulk divergence.
+signal than bulk divergence. Since 0.5.0 the difference is mmkt enrich's score on
+the true counts, normalised by each copy's k-mer total: a marker has `|E| ≥
+log2(--min-ratio)` with `E = log2((a+1)/N_a) - log2((b+1)/N_b)`
+(`--marker-rule enrich`). Before 0.5.0 every count below `--min-count` read as 0
+before the 2x test (`--marker-rule floor`, kept to reproduce those outputs), so a
+k-mer at 150 in one copy and 99 in the other was a marker; 13-92% of a species'
+markers were such floor artefacts, and dropping them cut the marker fraction between
+homologous copies by about 40% while keeping most of it between homeologs
+(`dev/te_marker_rules/`).
 
 **`te_markers_<a>x<b>.tsv`**: every differential marker k-mer for that pair
 — `kmer, count_a, count_b, assigned` (`a` or `b`, whichever side it's
@@ -479,7 +487,11 @@ the wrong resolution to read it at.** See
 haplotype copies, an automatic 2-way split of the copies by whole-chromosome
 distance (`matrix/whole_chrom_distance_matrix.csv`, reused — no new k-mer
 work), then `te_marker_fraction` averaged separately **within** each group
-versus **across** them (`split_ratio` = cross ÷ within). Exists because a
+versus **across** them, and their contrast `split_contrast` = (cross − within) ÷
+(cross + within): 0 is no structure, 1/3 is twice the markers across as within, 1 is
+markers only across (before 0.5.0 the column was `split_ratio` = cross ÷ within, which
+has no value when the within fraction is 0; the numbers in this paragraph are those
+ratios, from the floor marker rule). Exists because a
 flat, unweighted genome-wide mean can hide real structure in a genome that's
 only *partly* resolved into two lineages — confirmed case: `SchCurv1`'s
 `chr19` (the one confirmed ancestral chromosome fusion in that species) has
@@ -497,9 +509,9 @@ same length/windowed-heatmap check as any homeolog hit — see the fused-
 scaffold caveat above), but a strong, unprompted candidate worth checking
 before assuming it's noise. The grouping (`group_a`/`group_b` columns) is a
 simple farthest-pair-seeded 2-way split, not a rigorous clustering method —
-treat `split_ratio` as a diagnostic, same as `distance_ratio` in
+treat `split_contrast` as a diagnostic, same as `distance_ratio` in
 `homeologs/`, not a classifier: most chromosomes in most species will show
-`split_ratio` near 1 (no real structure), and that's the expected, correct
+`split_contrast` near 0 (no real structure), and that's the expected, correct
 result, not a bug.
 
 **`flagged_units` column**: automatically marks units that look like an
@@ -550,7 +562,7 @@ content, which is never real, elevated density *can* be genuine biology
 (independent TE activity in a real second lineage is exactly what
 `te_marker_fraction` exists to detect), so this column is a caution to go
 check further, not a verdict the way `flagged_units` is closer to being.
-Confirmed case: `ddHypMacu1`'s `chr06` (split_ratio 4.73, initially read as
+Confirmed case: `ddHypMacu1`'s `chr06` (split_ratio 4.73 before 0.5.0, initially read as
 a clean candidate since `flagged_units` — a length/raw-count check — didn't
 catch it) has normal length but ~2× the density of its three
 mutually-agreeing siblings, clearing the threshold. Corroborating evidence:
@@ -631,7 +643,7 @@ chromosome numbers, as when progenitors with separate TE histories merged
 (allo-like), rather than differing copy by copy (auto-like). Where it has run,
 the summary's TE answer and the report read it instead of the pairwise
 `subgenomes/` index; `rediploidization` still uses `subgenomes/` for its
-`te_split` column.
+`te_contrast` column.
 
 Method: homeologous sets are all copies of a number joined with the copies of
 its homeolog partners (`homeologs/homeolog_pairs.tsv`). A k-mer (k = 15) is
@@ -767,7 +779,8 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
 - `dist_split`: mean cross-group / mean within-group whole-chromosome distance.
   ~1 = no lineage structure. `SchCurv1` chr19 = 8.1, chr17 = 1.2, most
   chromosomes 1.0-1.1.
-- `te_split`: the TE-marker `split_ratio` for the same chromosome, if te-markers ran.
+- `te_contrast`: the TE-marker `split_contrast` for the same chromosome, if te-markers
+  ran (`te_split`, a ratio, before 0.5.0).
 - `window_split_frac`, `split_extent`, `split_segments`: where along the
   chromosome the split holds. Read along each copy that has another copy in its
   own group: per window, mean distance to the other group's copies over mean
@@ -794,7 +807,7 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
   untested reading. On the panel this removed 26 split calls in six species,
   all on short segments, and kept `SchCurv1` chr19 (0.89 vs null 0.07) and
   chr17 (0.24).
-- `split_segments_ibd`, `ibd_window_frac`, `dist_split_ibd`, `te_split_ibd`: the identity-by-
+- `split_segments_ibd`, `ibd_window_frac`, `dist_split_ibd`, `te_contrast_ibd`: the identity-by-
   descent mask (`--ibd-ratio`, default 0.25; 0 = off). Recent IBD (selfing, a
   bottleneck) leaves two copies near-identical over megabases; their within-group
   distance goes to ~0 and cross/within soars with no divergence between the
@@ -816,8 +829,8 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
   floored), and decides the distance-split evidence; the `resolved_lineages` bar
   keeps `dist_split`, as that call also needs the floored split along most of the
   chromosome. Copies identical by descent share their TE insertions too, so
-  `te_split_ibd` scales `te_split` by unfloored / floored within distance for the
-  TE split's grouping and decides the TE evidence. Both are blank, and the raw
+  `te_contrast_ibd` scales the TE split, as a cross/within ratio, by unfloored /
+  floored within distance for the TE split's grouping, and decides the TE evidence. Both are blank, and the raw
   values decide, on chromosomes with no floored window. IBD tracts must be at
   least half `--min-segment-bp` long. Simulated in `autotetraploid_ibd`.
 - `copy_state`: the reading for this chromosome number:
@@ -825,14 +838,14 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
     copies into a fused and an unfused lineage (the snow carp mechanism, Xie et al. 2026).
   - `resolved_lineages`: balanced split, `dist_split` >= 2x threshold, and a
     whole-chromosome windowed split.
-  - `partially_resolved`: >= 2 of {`dist_split` >= 1.25, `te_split` >= 2,
-    windowed segment}.
+  - `partially_resolved`: >= 2 of {`dist_split` >= 1.25, `te_contrast` >= 1/3
+    (`--te-contrast`; the ratio 2 before 0.5.0), windowed segment}.
   - `candidate`: exactly one of those.
   - `tetrasomic_like`: none. The copies are interchangeable, as expected under
     polysomic inheritance (or complete homogenization).
   - `one_divergent_copy`: the split isolates one copy from the rest
     (`outlier_hap` names it), on chromosome-wide evidence (distance split >=
-    1.25 or TE split >= 2). A windowed segment alone does not count here: one
+    1.25 or TE contrast >= 1/3). A windowed segment alone does not count here: one
     of four copies carrying a divergent block in some region is ordinary
     haplotype structure in a polysomic genome (`drLytSali1`, tetrasomic by
     classical genetics, had 12/15 chromosomes in this state on regional
@@ -1057,8 +1070,8 @@ collects every species' outputs. Core tables:
   (`S1: chr01,chr04,... | S2: ...`; `chr20[HAP1]` when a number's copies split).
 
 Supplementary (`supplementary/`):
-- `te_markers_panel.tsv`: `te_split_median` (the within-genome contrast:
-  median TE-marker `split_ratio` over chromosomes with >= 3 copies) and the
+- `te_markers_panel.tsv`: `te_contrast_median` (the within-genome contrast:
+  median TE-marker `split_contrast` over chromosomes with >= 3 copies) and the
   absolute `te_marker_fraction_mean`, for reference only. A confirmed diploid
   (`ddMalSylv1`) reaches 0.25 per chromosome, above the allo anchor
   `daGleHede1`'s 0.22.

@@ -23,6 +23,9 @@ bq -a 1-31 -n 4 -m 8G -t 4h -- "PLOIDYSPEC_RS=$BIN dev/te_marker_rules/run.sh"
 python3 dev/te_marker_rules/analyse.py      # EXP=/lustre/.../ploidyspec-exp/te_marker_rules
 ```
 
+Adopted in 0.5.0: `e1` is te-markers' default (`--marker-rule enrich`; `floor` keeps
+the old rule), and the lineage split is reported as a contrast (CHANGELOG).
+
 ## Results (2026-12-17, 28 panel species and 3 simulated genomes)
 
 The `floor` rule reproduces the published `te_markers_summary.tsv` of every species,

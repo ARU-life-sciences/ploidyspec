@@ -133,6 +133,37 @@ struct IndexRow {
     fraction: f64,
 }
 
+/// The TE-marker split of two lineages as a contrast, (cross - within) / (cross + within)
+/// of their mean marker fractions: 0 no split, 1 markers only across the lineages, and
+/// defined where the within fraction is 0 (a ratio is not). A cross/within ratio r is
+/// the contrast (r - 1) / (r + 1): 2x is 1/3.
+pub fn ratio_to_contrast(r: f64) -> f64 {
+    if r.is_infinite() {
+        1.0
+    } else {
+        (r - 1.0) / (r + 1.0)
+    }
+}
+
+/// The cross/within ratio of a contrast (infinite at 1).
+pub fn contrast_to_ratio(c: f64) -> f64 {
+    if c >= 1.0 {
+        f64::INFINITY
+    } else {
+        (1.0 + c) / (1.0 - c)
+    }
+}
+
+/// The contrast of a te_marker_fraction_by_lineage.tsv row: split_contrast, or for
+/// outputs from before 0.5.0 their split_ratio converted.
+pub fn lineage_contrast(r: &HashMap<String, String>) -> Option<f64> {
+    match (r.get("split_contrast"), r.get("split_ratio")) {
+        (Some(c), _) if !c.is_empty() => c.parse().ok(),
+        (None, Some(s)) if !s.is_empty() => s.parse().ok().map(ratio_to_contrast),
+        _ => None,
+    }
+}
+
 pub fn subgenome_report(outdir: &Path) -> Result<()> {
     let sdir = outdir.join("subgenomes");
     let summary = sdir.join("te_markers_summary.tsv");
@@ -237,7 +268,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
     }
     let mut lineage_text = pycsv::row(&[
         "chrom", "group_a", "group_b", "n_within", "n_cross", "within_te_marker_fraction", "cross_te_marker_fraction",
-        "split_ratio", "flagged_units", "high_density_units",
+        "split_contrast", "flagged_units", "high_density_units",
     ]);
     let mut n_lineage = 0;
     for (chrom, pairs) in &by_chrom {
@@ -261,7 +292,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
             cross.len().to_string(),
             fmt_f(wm, 6),
             fmt_f(cm, 6),
-            if wm > 0.0 { fmt_f(cm / wm, 2) } else { String::new() },
+            if wm + cm > 0.0 { fmt_f((cm - wm) / (cm + wm), 4) } else { String::new() },
             flag_low_content(&units, &lengths, &highcopy).join(","),
             flag_high_density(&units, &lengths, &highcopy).join(","),
         ]));
@@ -293,4 +324,30 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contrast_and_ratio() {
+        assert!((ratio_to_contrast(2.0) - 1.0 / 3.0).abs() < 1e-12);
+        assert_eq!(ratio_to_contrast(1.0), 0.0);
+        assert_eq!(ratio_to_contrast(f64::INFINITY), 1.0);
+        assert_eq!(contrast_to_ratio(1.0), f64::INFINITY);
+        for r in [0.5, 1.0, 1.7, 2.0, 13.0] {
+            assert!((contrast_to_ratio(ratio_to_contrast(r)) - r).abs() < 1e-9, "{r}");
+        }
+    }
+
+    #[test]
+    fn lineage_contrast_reads_old_and_new_tables() {
+        let row = |k: &str, v: &str| -> HashMap<String, String> { [(k.to_string(), v.to_string())].into_iter().collect() };
+        assert_eq!(lineage_contrast(&row("split_contrast", "0.5000")), Some(0.5));
+        // before 0.5.0: a ratio, converted
+        assert!((lineage_contrast(&row("split_ratio", "2.00")).unwrap() - 1.0 / 3.0).abs() < 1e-12);
+        assert_eq!(lineage_contrast(&row("split_contrast", "")), None);
+        assert_eq!(lineage_contrast(&row("split_ratio", "")), None);
+    }
 }

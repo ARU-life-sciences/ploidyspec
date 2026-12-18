@@ -19,7 +19,7 @@ use crate::summary::{read_rows, summarize_species, FIELDS as SUMMARY_TSV_FIELDS}
 
 const STATES: [&str; 7] = ["tetrasomic_like", "candidate", "partially_resolved", "resolved_lineages", "fusion_lineages", "one_divergent_copy", "not_assessable"];
 const FEATURE_COLS: [&str; 6] = ["allelic_distance_median", "duplicated_fraction", "paired_fraction", "partition_best_z", "resolved_fraction", "tetrasomic_fraction"];
-const TE_FIELDS: [&str; 4] = ["species", "n_chromosomes", "te_split_median", "te_marker_fraction_mean"];
+const TE_FIELDS: [&str; 4] = ["species", "n_chromosomes", "te_contrast_median", "te_marker_fraction_mean"];
 const PARTITION_FIELDS: [&str; 7] = ["species", "k", "group_sizes", "separation_ratio", "null_mean_ratio", "z_score", "groups"];
 
 type Row = HashMap<String, String>;
@@ -61,7 +61,7 @@ pub fn modal_copies(path: &Path) -> (String, usize) {
 pub struct TeRow {
     pub species: String,
     pub n_chromosomes: usize,
-    pub te_split_median: String,
+    pub te_contrast_median: String,
     pub te_marker_fraction_mean: String,
 }
 
@@ -70,11 +70,11 @@ pub fn te_markers_row(species: &str, path: &Path) -> Option<TeRow> {
     let index = read_rows(&sdir.join("auto_allo_index.tsv"))?;
     let fracs: Vec<f64> = index.iter().filter(|r| !g_(r, "te_marker_fraction").is_empty()).map(|r| g_(r, "te_marker_fraction").parse().unwrap()).collect();
     let lineage = read_rows(&sdir.join("te_marker_fraction_by_lineage.tsv")).unwrap_or_default();
-    let splits: Vec<f64> = lineage.iter().filter(|r| !g_(r, "split_ratio").is_empty()).map(|r| g_(r, "split_ratio").parse().unwrap()).collect();
+    let splits: Vec<f64> = lineage.iter().filter_map(crate::subgenome_report::lineage_contrast).collect();
     Some(TeRow {
         species: species.to_string(),
         n_chromosomes: index.iter().map(|r| g_(r, "chrom")).collect::<BTreeSet<_>>().len(),
-        te_split_median: if splits.is_empty() { String::new() } else { fmt_f(pynum::median(&splits), 3) },
+        te_contrast_median: if splits.is_empty() { String::new() } else { fmt_f(pynum::median(&splits), 3) },
         te_marker_fraction_mean: if fracs.is_empty() { String::new() } else { fmt_f(pynum::mean(&fracs), 4) },
     })
 }
@@ -256,7 +256,7 @@ pub fn panel(results: &Path, outdir: &Path) -> Result<()> {
     }
     let mut text = pycsv::row(&TE_FIELDS);
     for t in te_rows.values() {
-        text.push_str(&pycsv::row(&[t.species.clone(), t.n_chromosomes.to_string(), t.te_split_median.clone(), t.te_marker_fraction_mean.clone()]));
+        text.push_str(&pycsv::row(&[t.species.clone(), t.n_chromosomes.to_string(), t.te_contrast_median.clone(), t.te_marker_fraction_mean.clone()]));
     }
     fs::write(supp.join("te_markers_panel.tsv"), text)?;
 

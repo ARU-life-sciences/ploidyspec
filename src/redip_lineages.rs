@@ -10,7 +10,7 @@ use std::path::Path;
 use crate::omap::OMap;
 use crate::pycsv;
 use crate::pynum::{self, fmt_f};
-use crate::subgenome_report::bipartition_by_distance;
+use crate::subgenome_report::{bipartition_by_distance, contrast_to_ratio, lineage_contrast, ratio_to_contrast};
 
 pub type Win = (i64, OMap<String, f64>);
 pub type Track = OMap<i64, Win>;
@@ -34,7 +34,7 @@ pub struct Thresholds {
     pub sibling_excess: f64,
     pub partition_z: f64,
     pub dist_split: f64,
-    pub te_split: f64,
+    pub te_contrast: f64,
     pub window_split: f64,
     pub ibd_ratio: f64,
     pub min_segment_bp: i64,
@@ -125,12 +125,14 @@ fn ibd_window_sums(by_anchor: Option<&ByAnchor>, group_a: &[String], ibd: (f64, 
     (cross_sum, within_sum, raw_sum)
 }
 
-fn ibd_corrected_te_split(te_split: f64, ba: Option<&ByAnchor>, group_a: &[String], ibd: (f64, f64)) -> f64 {
+/// The TE contrast with the within-lineage part corrected for identity by descent:
+/// as a cross/within ratio, scaled by raw / within of the windowed distances.
+fn ibd_corrected_te_contrast(te_contrast: f64, ba: Option<&ByAnchor>, group_a: &[String], ibd: (f64, f64)) -> f64 {
     let (_, within, raw) = ibd_window_sums(ba, group_a, ibd);
     if within <= 0.0 || raw <= 0.0 || raw >= within {
-        return te_split;
+        return te_contrast;
     }
-    te_split * raw / within
+    ratio_to_contrast(contrast_to_ratio(te_contrast) * raw / within)
 }
 
 fn ibd_corrected_split(ratio: f64, ba: Option<&ByAnchor>, group_a: &[String], ibd: (f64, f64)) -> f64 {
@@ -269,9 +271,10 @@ fn split_segments(track: &[(i64, i64, f64)], threshold: f64, min_bp: i64) -> Vec
     segs.into_iter().filter(|(s, e)| e - s + 1 >= min_bp).collect()
 }
 
-pub fn load_te_split(outdir: &Path) -> HashMap<String, f64> {
+/// {chrom: TE contrast} from te_marker_fraction_by_lineage.tsv.
+pub fn load_te_contrast(outdir: &Path) -> HashMap<String, f64> {
     fs::read_to_string(outdir.join("subgenomes").join("te_marker_fraction_by_lineage.tsv"))
-        .map(|t| pycsv::dict_rows(&t).into_iter().filter(|r| !r["split_ratio"].is_empty()).map(|r| (r["chrom"].clone(), r["split_ratio"].parse().unwrap())).collect())
+        .map(|t| pycsv::dict_rows(&t).into_iter().filter_map(|r| lineage_contrast(&r).map(|c| (r["chrom"].clone(), c))).collect())
         .unwrap_or_default()
 }
 
@@ -280,7 +283,7 @@ pub fn load_te_groups(outdir: &Path) -> HashMap<String, Vec<String>> {
         .map(|t| {
             pycsv::dict_rows(&t)
                 .into_iter()
-                .filter(|r| r.get("split_ratio").is_some_and(|v| !v.is_empty()) && r.get("group_a").is_some_and(|v| !v.is_empty()))
+                .filter(|r| lineage_contrast(r).is_some() && r.get("group_a").is_some_and(|v| !v.is_empty()))
                 .map(|r| (r["chrom"].clone(), r["group_a"].split(',').map(String::from).collect()))
                 .collect()
         })
@@ -288,13 +291,13 @@ pub fn load_te_groups(outdir: &Path) -> HashMap<String, Vec<String>> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn copy_state(n_copies: usize, balanced: bool, dist_split: Option<f64>, te_split: Option<f64>, extent: &str, t: &Thresholds, dist_split_ibd: Option<f64>, te_split_ibd: Option<f64>) -> &'static str {
+pub fn copy_state(n_copies: usize, balanced: bool, dist_split: Option<f64>, te_contrast: Option<f64>, extent: &str, t: &Thresholds, dist_split_ibd: Option<f64>, te_contrast_ibd: Option<f64>) -> &'static str {
     if n_copies < 3 {
         return "not_assessable";
     }
     let evidence = dist_split_ibd.or(dist_split);
-    let te = te_split_ibd.or(te_split);
-    let support = [evidence.is_some_and(|e| e >= t.dist_split), te.is_some_and(|e| e >= t.te_split), extent == "whole" || extent == "regional"];
+    let te = te_contrast_ibd.or(te_contrast);
+    let support = [evidence.is_some_and(|e| e >= t.dist_split), te.is_some_and(|e| e >= t.te_contrast), extent == "whole" || extent == "regional"];
     if !balanced {
         return if support[0] || support[1] { "one_divergent_copy" } else { "tetrasomic_like" };
     }
@@ -573,7 +576,7 @@ pub struct LinRow {
     pub group_a: String,
     pub group_b: String,
     pub dist_split: Option<f64>,
-    pub te_split: Option<f64>,
+    pub te_contrast: Option<f64>,
     pub window_split_frac: Option<f64>,
     pub extent: String,
     pub extent_raw: String,
@@ -584,11 +587,11 @@ pub struct LinRow {
     pub ibd_segments: String,
     pub ibd_window_frac: Option<f64>,
     pub dist_split_ibd: Option<f64>,
-    pub te_split_ibd: Option<f64>,
+    pub te_contrast_ibd: Option<f64>,
     pub window_null: Option<f64>,
 }
 
-pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, te_split: &HashMap<String, f64>, t: &Thresholds, ibd: Option<(f64, f64)>, te_groups: &HashMap<String, Vec<String>>) -> BTreeMap<i64, LinRow> {
+pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, te_contrast: &HashMap<String, f64>, t: &Thresholds, ibd: Option<(f64, f64)>, te_groups: &HashMap<String, Vec<String>>) -> BTreeMap<i64, LinRow> {
     let mut by_chrom: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     for (id, c) in units {
         by_chrom.entry(*c).or_default().push(id.clone());
@@ -596,7 +599,7 @@ pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, t
     let (mut rows, mut null) = (BTreeMap::new(), Vec::new());
     for (chrom, ids) in &by_chrom {
         let label = format!("chr{chrom:02}");
-        let mut row = LinRow { n_copies: ids.len(), te_split: te_split.get(&label).copied(), ..Default::default() };
+        let mut row = LinRow { n_copies: ids.len(), te_contrast: te_contrast.get(&label).copied(), ..Default::default() };
         if let Some((ga, gb, balanced, ratio)) = split_lineages(ids, dist) {
             row.group_a = ga.join(",");
             row.group_b = gb.join(",");
@@ -620,9 +623,9 @@ pub fn chromosome_lineages(units: &[(String, i64)], dist: &Dist, w: &Windowed, t
                 if let (Some(ibd), Some(r)) = (ibd, ratio) {
                     if ibd_frac != 0.0 {
                         row.dist_split_ibd = Some(ibd_corrected_split(r, ba, &ga, ibd));
-                        if let Some(te) = row.te_split {
+                        if let Some(te) = row.te_contrast {
                             let g = te_groups.get(&label).cloned().unwrap_or_else(|| ga.clone());
-                            row.te_split_ibd = Some(ibd_corrected_te_split(te, ba, &g, ibd));
+                            row.te_contrast_ibd = Some(ibd_corrected_te_contrast(te, ba, &g, ibd));
                         }
                     }
                 }

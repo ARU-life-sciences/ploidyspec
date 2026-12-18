@@ -610,7 +610,7 @@ pub fn rediploidization(outdir: &Path, k_values: &[usize], min_len: i64, t: &Thr
         ));
     }
     let id_chrom: Vec<(String, i64)> = units.iter().map(|u| (u.id.clone(), u.chrom)).collect();
-    let lineages = lin::chromosome_lineages(&id_chrom, &dist, &windowed, &lin::load_te_split(outdir), t, ibd, &lin::load_te_groups(outdir));
+    let lineages = lin::chromosome_lineages(&id_chrom, &dist, &windowed, &lin::load_te_contrast(outdir), t, ibd, &lin::load_te_groups(outdir));
     let switches = lin::lineage_switches(&id_chrom, &windowed, t.min_segment_bp);
     if !switches.is_empty() {
         log(&format!("rediploidization: lineage switches along {} chromosome(s)", switches.len()));
@@ -646,7 +646,7 @@ pub fn rediploidization(outdir: &Path, k_values: &[usize], min_len: i64, t: &Thr
     let block_partners = load_block_partners(outdir);
 
     const COLS: [&str; 37] = [
-        "chrom", "n_copies", "haps_missing", "fusion", "group_a", "group_b", "dist_split", "dist_split_ibd", "te_split", "te_split_ibd",
+        "chrom", "n_copies", "haps_missing", "fusion", "group_a", "group_b", "dist_split", "dist_split_ibd", "te_contrast", "te_contrast_ibd",
         "window_split_frac", "split_extent", "split_extent_raw", "window_covered", "window_null_q95", "split_segments",
         "split_segments_ibd", "ibd_window_frac", "copy_state", "state_basis", "pooled_with", "outlier_hap", "ancient_partner",
         "distance_ratio", "ancient_state", "residual_bp", "residual_frac", "residual_terminal_bp", "residual_support",
@@ -670,7 +670,7 @@ pub fn rediploidization(outdir: &Path, k_values: &[usize], min_len: i64, t: &Thr
         if !fin.is_empty() {
             (state, basis) = ("fusion_lineages", "fusion");
         } else if l.n_copies >= 3 {
-            (state, basis) = (lin::copy_state(l.n_copies, l.balanced, l.dist_split, l.te_split, &l.extent, t, l.dist_split_ibd, l.te_split_ibd), "copies");
+            (state, basis) = (lin::copy_state(l.n_copies, l.balanced, l.dist_split, l.te_contrast, &l.extent, t, l.dist_split_ibd, l.te_contrast_ibd), "copies");
         } else {
             let mate = if ancient_state == "paired" && ids_by_chrom.contains_key(&partner.unwrap().0) {
                 Some((partner.unwrap().0, "homeolog_pool"))
@@ -712,8 +712,8 @@ pub fn rediploidization(outdir: &Path, k_values: &[usize], min_len: i64, t: &Thr
             l.group_b.clone(),
             f_or_empty(l.dist_split, 2),
             f_or_empty(l.dist_split_ibd, 2),
-            f_or_empty(l.te_split, 2),
-            f_or_empty(l.te_split_ibd, 2),
+            f_or_empty(l.te_contrast, 3),
+            f_or_empty(l.te_contrast_ibd, 3),
             f_or_empty(l.window_split_frac, 2),
             l.extent.clone(),
             l.extent_raw.clone(),

@@ -335,10 +335,11 @@ fn render(outdir: &Path) -> String {
         pngs.sort();
         let mut by_lineage = read_table(&sdir.join("te_marker_fraction_by_lineage.tsv"));
         if let Some(t) = by_lineage.as_mut().filter(|t| !t.rows.is_empty()) {
-            let i = t.col("split_ratio").expect("split_ratio column");
+            // split_contrast, or split_ratio in outputs from before 0.5.0 (the same order)
+            let i = t.col("split_contrast").or_else(|| t.col("split_ratio")).expect("split_contrast column");
             let key = |r: &Vec<Option<String>>| -> f64 {
                 match &r[i] {
-                    Some(v) if !v.is_empty() => crate::summary::num(Some(v)).expect("split_ratio"),
+                    Some(v) if !v.is_empty() => crate::summary::num(Some(v)).expect("split_contrast"),
                     _ => 0.0,
                 }
             };
@@ -350,7 +351,7 @@ fn render(outdir: &Path) -> String {
   <h2>TE markers (pairwise index)</h2>
   <p class=\"note\">Supplementary; superseded by the subgenome-specific repeat test above where
   that has run. Read the within-genome contrast
-  (split_ratio by lineage), not absolute te_marker_fraction: a confirmed
+  (split_contrast by lineage), not absolute te_marker_fraction: a confirmed
   diploid (ddMalSylv1) reaches 0.25 per chromosome, above some allo
   anchors.</p>
   <h3>te_marker_fraction per chromosome</h3>

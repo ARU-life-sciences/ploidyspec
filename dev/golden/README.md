@@ -110,6 +110,14 @@ cache (counts_*.npz). Per sim, the Rust stages took 6-33 s and the figures 9-22 
 (Python `all` 24-72 s; two runs that overlapped in time took about 100 s longer, in a
 stage and in the figures respectively).
 
+From 0.5.0 the Rust version calls TE markers by enrich's score on the true counts and
+reports the TE split as a contrast (CHANGELOG), on purpose: its te-markers,
+subgenome-report, rediploidization, summary, report and panel outputs no longer equal
+the oracle's. `--marker-rule floor` (RUST_EXTRA for run_rust.py, RUST_ALL_EXTRA for
+run_case.py rust_all*) gives the oracle's te-markers files byte for byte, and with it
+the copy states are the oracle's (the contrast threshold 1/3 is the old ratio 2);
+`rust_all_v05` is the 0.5.0 baseline for everything else.
+
 End to end against the oracle's full pipeline: sims 154/155 files identical + that
 1 cell; species 90/90 identical (also 90/90 against the oracle's Python run of just
 these five stages, which leaves the same files as the full pipeline: sims 155/155,

@@ -27,6 +27,8 @@ const LORE_MIN_BP: i64 = 4_000_000;
 const RESIDUAL_TERMINAL_ONLY: f64 = 0.9;
 const MIN_DUPLICATION_PAIRS: usize = 3;
 const STRONG_PAIR_Z: f64 = 5.0;
+/// A TE contrast this large is a strong TE split (cross/within 2x).
+const TE_CONTRAST: f64 = 1.0 / 3.0;
 
 type Row = HashMap<String, String>;
 
@@ -82,7 +84,7 @@ pub struct G {
     subgenomes: HashMap<String, String>,
     te: Option<TeRow>,
     te_sub: Option<HashMap<&'static str, String>>,
-    te_splits: Vec<f64>,
+    te_contrasts: Vec<f64>,
 }
 
 fn metric_map(path: &Path) -> HashMap<String, String> {
@@ -139,7 +141,7 @@ fn gather(outdir: &Path) -> G {
         subgenomes,
         te,
         te_sub: te_subgenomes_row(outdir),
-        te_splits: lineage.iter().filter_map(|r| num(r.get("split_ratio"))).collect(),
+        te_contrasts: lineage.iter().filter_map(crate::subgenome_report::lineage_contrast).collect(),
     }
 }
 
@@ -756,11 +758,16 @@ fn answer_te(g: &G) -> Answer {
     }
     let Some(te) = &g.te else { return ("TE markers not run for this species.".into(), "not assessable", String::new()) };
     let abs_frac = te.te_marker_fraction_mean.clone();
-    if !g.te_splits.is_empty() {
-        let strong = g.te_splits.iter().filter(|s| **s >= 2.0).count();
-        let med = pynum::median(&g.te_splits);
-        let ev = format!("TE split >= 2 on {strong}/{} chromosomes (median {}); absolute te_marker_fraction {abs_frac} (reference only)", g.te_splits.len(), fmt_f(med, 2));
-        if strong >= 1.max(g.te_splits.len() / 4) {
+    if !g.te_contrasts.is_empty() {
+        // a contrast of 1/3: markers across the lineages twice as frequent as within
+        let strong = g.te_contrasts.iter().filter(|s| **s >= TE_CONTRAST).count();
+        let med = pynum::median(&g.te_contrasts);
+        let ev = format!(
+            "TE contrast >= 0.33 (twice the markers across lineages as within) on {strong}/{} chromosomes (median {}); absolute te_marker_fraction {abs_frac} (reference only)",
+            g.te_contrasts.len(),
+            fmt_f(med, 2)
+        );
+        if strong >= 1.max(g.te_contrasts.len() / 4) {
             let onediv = g.by_chrom.iter().filter(|r| g_(r, "copy_state") == "one_divergent_copy").count();
             if odd_haplotype(g, onediv).is_some() {
                 return (

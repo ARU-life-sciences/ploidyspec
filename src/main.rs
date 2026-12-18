@@ -249,6 +249,10 @@ struct Common {
     /// te-markers: a marker's count is at least this times the other copy's
     #[arg(long, default_value_t = te_markers::DEFAULT_MIN_RATIO)]
     min_ratio: f64,
+    /// te-markers: enrich = the length-normalised score on the true counts; floor = the
+    /// Python version's rule (counts below --min-count read as 0), for its outputs
+    #[arg(long, value_enum, default_value = "enrich")]
+    marker_rule: te_markers::MarkerRule,
     /// te-subgenomes: k-mer size for the repeat k-mers (<= 16)
     #[arg(long, default_value_t = 15)]
     te_k: usize,
@@ -326,9 +330,13 @@ struct Common {
     /// rediploidization: whole-chromosome distance split threshold
     #[arg(long, default_value_t = 1.25)]
     dist_split: f64,
-    /// rediploidization: TE-marker split threshold
-    #[arg(long, default_value_t = 2.0)]
-    te_split: f64,
+    /// rediploidization: TE contrast a lineage split needs, (cross - within) / (cross + within)
+    /// of the TE-marker fractions [default: 1/3, twice the markers across lineages as within]
+    #[arg(long)]
+    te_contrast: Option<f64>,
+    /// the TE threshold as a cross/within ratio (before 0.5.0), converted to --te-contrast
+    #[arg(long, hide = true)]
+    te_split: Option<f64>,
     /// rediploidization: windowed split threshold
     #[arg(long, default_value_t = 1.25)]
     window_split: f64,
@@ -350,6 +358,13 @@ struct Common {
     /// homeologs: a pair must be at least this fraction closer than the median
     #[arg(long, default_value_t = homeologs::DEFAULT_MIN_EFFECT)]
     min_effect: f64,
+}
+
+impl Common {
+    /// --te-contrast, or --te-split (a ratio) converted, or 1/3
+    fn te_contrast(&self) -> f64 {
+        self.te_contrast.unwrap_or_else(|| self.te_split.map_or(1.0 / 3.0, subgenome_report::ratio_to_contrast))
+    }
 }
 
 /// <outdir>/manifest.tsv from --fasta, as the Python version writes it.
@@ -403,7 +418,7 @@ fn rediploidization_stage(c: &Common) -> Result<()> {
             sibling_excess: c.sibling_excess,
             partition_z: c.partition_z,
             dist_split: c.dist_split,
-            te_split: c.te_split,
+            te_contrast: c.te_contrast(),
             window_split: c.window_split,
             ibd_ratio: c.ibd_ratio,
             min_segment_bp: c.min_segment_bp,
@@ -534,7 +549,7 @@ fn all_stages(a: &AllArgs) -> Result<()> {
     structure::structure(&c.outdir)?;
     let run_te = with_te || a.with_te_markers_windowed;
     if run_te {
-        te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, t)?;
+        te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, c.marker_rule, t)?;
     }
     if a.with_te_markers_windowed {
         te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, t)?;
@@ -584,7 +599,7 @@ fn main() -> Result<()> {
         Stage::Panel { results, outdir, categories: _ } => panel::panel(&results, &outdir)?,
         Stage::Rediploidization(c) => rediploidization_stage(&c)?,
         Stage::TeSubgenomes(c) => te_subgenomes_stage(&c)?,
-        Stage::TeMarkers(c) => te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, threads(c.threads))?,
+        Stage::TeMarkers(c) => te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, c.marker_rule, threads(c.threads))?,
         Stage::TeMarkersWindowed(c) => {
             te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, threads(c.threads))?
         }

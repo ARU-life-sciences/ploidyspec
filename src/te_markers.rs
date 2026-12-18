@@ -4,19 +4,21 @@
 //! on mmkt:
 //!
 //! - markers: one streaming `mmkt::enrich::enrich_pair` pass per pair of copies
-//!   (both tables merged in k-mer order, never loaded whole) replaces the Python
-//!   version's text dump of every high-copy k-mer of every copy (`Tabex -A -t100`)
-//!   and its set arithmetic. The rule is unchanged, so the markers are the same:
-//!   a count below --min-count reads as 0 (absent from that copy's dump), and a
-//!   k-mer is a marker for a side holding at least --min-ratio x max(other, 1).
-//!   (Classifying by the enrichment score itself would change the markers; that
-//!   is a separate, evaluated change.)
+//!   (both tables merged in k-mer order, never loaded whole). A k-mer with at least
+//!   --min-count copies on one side is a marker for that side when enrich's score
+//!   E = log2((a+1)/N_A) - log2((b+1)/N_B) (N each copy's k-mer total) is at least
+//!   log2(--min-ratio) (`--marker-rule enrich`, the default since 0.5.0). The Python
+//!   version's rule (`--marker-rule floor`) read every count below --min-count as 0
+//!   before asking for --min-ratio x max(other, 1), so a k-mer at 150 and 99 was a
+//!   marker (150 against 0): 13-92% of its markers per species were such floor
+//!   artefacts (dev/te_marker_rules/). `floor` still reproduces those markers byte
+//!   for byte.
 //! - painting: each window's k-mers counted in memory (`Counter::count_seqs` over
 //!   the window's bases) and the markers looked up, instead of a FastK table and a
 //!   text dump per window; the same k-mers count (mmkt's rules are the ones the
 //!   oracle's FastK replacement used).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -40,22 +42,47 @@ fn subgenomes_dir(outdir: &Path) -> Result<std::path::PathBuf> {
 /// One marker: (kmer, count_a, count_b, side).
 type Marker = (String, u32, u32, char);
 
+/// How te-markers calls a marker (module docs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum MarkerRule {
+    /// enrich's length-normalised score: |E| >= log2(--min-ratio), true counts
+    Enrich,
+    /// the Python version's: counts below --min-count read as 0, then --min-ratio x
+    Floor,
+}
+
 /// Markers of one pair from one enrich pass: (markers, n_a, n_b, n_highcopy_a, n_highcopy_b).
-fn pair_markers(a: &mmkt::Table, b: &mmkt::Table, min_count: u16, min_ratio: f64, threads: usize) -> Result<(Vec<Marker>, usize, usize, usize, usize)> {
+/// The high-copy counts (k-mers >= min_count in each copy) are the same for both rules.
+fn pair_markers(a: &mmkt::Table, b: &mmkt::Table, min_count: u16, min_ratio: f64, rule: MarkerRule, threads: usize) -> Result<(Vec<Marker>, usize, usize, usize, usize)> {
     let opts = mmkt::enrich::EnrichOptions { min_max: min_count, min_abs_log2: 0.0, threads, ..Default::default() };
     let mut buf = Vec::new();
     mmkt::enrich::enrich_pair(a, b, &opts, &mut buf)?;
     let text = String::from_utf8(buf)?;
     let (mut markers, mut na, mut nb, mut hca, mut hcb) = (Vec::new(), 0, 0, 0, 0);
     let mc = min_count as u32;
+    let min_log2 = min_ratio.log2();
     for line in text.lines().skip(1) {
         let mut f = line.split('\t');
-        let (Some(kmer), Some(ca), Some(cb)) = (f.next(), f.next(), f.next()) else { bail!("enrich: bad line {line:?}") };
+        let (Some(kmer), Some(ca), Some(cb), Some(e)) = (f.next(), f.next(), f.next(), f.next()) else { bail!("enrich: bad line {line:?}") };
         let (ca, cb): (u32, u32) = (ca.parse()?, cb.parse()?);
-        // what the per-copy dumps of k-mers >= min_count held
+        hca += (ca >= mc) as usize;
+        hcb += (cb >= mc) as usize;
+        if rule == MarkerRule::Enrich {
+            let e: f64 = e.parse()?;
+            let side = if e >= min_log2 {
+                na += 1;
+                'a'
+            } else if e <= -min_log2 {
+                nb += 1;
+                'b'
+            } else {
+                continue;
+            };
+            markers.push((kmer.to_ascii_lowercase(), ca, cb, side));
+            continue;
+        }
+        // floor: what the per-copy dumps of k-mers >= min_count held
         let (ca, cb) = (if ca >= mc { ca } else { 0 }, if cb >= mc { cb } else { 0 });
-        hca += (ca > 0) as usize;
-        hcb += (cb > 0) as usize;
         let side = if ca as f64 >= min_ratio * cb.max(1) as f64 {
             na += 1;
             'a'
@@ -151,7 +178,7 @@ pub fn marker_rules(outdir: &Path, out: &Path, marker_k: usize, min_count: u16, 
     Ok(())
 }
 
-pub fn te_markers(outdir: &Path, marker_k: usize, min_count: u16, min_ratio: f64, threads: usize) -> Result<()> {
+pub fn te_markers(outdir: &Path, marker_k: usize, min_count: u16, min_ratio: f64, rule: MarkerRule, threads: usize) -> Result<()> {
     let seq_tsv = outdir.join("sequences.tsv");
     if !seq_tsv.exists() {
         bail!("{} not found -- run the `prepare` and `kmers` stages first", seq_tsv.display());
@@ -189,7 +216,7 @@ pub fn te_markers(outdir: &Path, marker_k: usize, min_count: u16, min_ratio: f64
         for i in 0..group.len() {
             for j in (i + 1)..group.len() {
                 let (ua, ub) = (&group[i]["unit_id"], &group[j]["unit_id"]);
-                let (mut markers, na, nb, hca, hcb) = pair_markers(&tables[i], &tables[j], min_count, min_ratio, threads)?;
+                let (mut markers, na, nb, hca, hcb) = pair_markers(&tables[i], &tables[j], min_count, min_ratio, rule, threads)?;
                 // sorted by -max(count_a, count_b), then k-mer (te_markers.write_markers_tsv)
                 markers.sort_by(|x, y| (std::cmp::Reverse(x.1.max(x.2)), &x.0).cmp(&(std::cmp::Reverse(y.1.max(y.2)), &y.0)));
                 let mut text = pycsv::row(&["kmer", "count_a", "count_b", "assigned"]);
@@ -325,6 +352,47 @@ pub fn te_markers_windowed(outdir: &Path, marker_k: usize, min_ratio: f64, windo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// dev/te_marker_rules/: a k-mer at 150 copies in one copy and 99 in the other is a
+    /// marker under the floor rule (99 reads as 0) though its true ratio is 1.5; under
+    /// the enrich rule it is not. A k-mer at 400 and 0 is a marker under both.
+    #[test]
+    fn floor_artefact_is_not_an_enrich_marker() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("ploidyspec-te-rule-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let (x, y) = (b"ACGTTGCAAGCTA".to_vec(), b"TTGACCGTAGGCA".to_vec());
+        let mut state = 11u64;
+        let bg: Vec<u8> = (0..20_000)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                b"ACGT"[(state >> 32) as usize % 4]
+            })
+            .collect();
+        let opts = mmkt::TableOptions::default();
+        let a: Vec<&[u8]> = std::iter::repeat_n(&x[..], 150).chain(std::iter::repeat_n(&y[..], 400)).chain([&bg[..]]).collect();
+        let b: Vec<&[u8]> = std::iter::repeat_n(&x[..], 99).chain([&bg[..]]).collect();
+        let pa = mmkt::Counter::new(13)?.threads(1).count_seqs(a)?.write_table(dir.join("a"), &opts)?;
+        let pb = mmkt::Counter::new(13)?.threads(1).count_seqs(b)?.write_table(dir.join("b"), &opts)?;
+        let (ta, tb) = (mmkt::Table::open(pa)?, mmkt::Table::open(pb)?);
+        let (floor, fa, fb, ha, hb) = pair_markers(&ta, &tb, 100, 2.0, MarkerRule::Floor, 1)?;
+        let (enrich, ea, eb, ha2, hb2) = pair_markers(&ta, &tb, 100, 2.0, MarkerRule::Enrich, 1)?;
+        fs::remove_dir_all(&dir)?;
+        let kmer = |k: &[u8]| String::from_utf8(k.to_vec()).unwrap().to_ascii_lowercase();
+        let canon = |k: &[u8]| {
+            let rc: Vec<u8> = k.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', _ => b'A' }).collect();
+            kmer(k).min(kmer(rc.as_slice()))
+        };
+        let names = |m: &[Marker]| m.iter().map(|x| x.0.clone()).collect::<BTreeSet<_>>();
+        assert_eq!(names(&floor), [canon(&x[..]), canon(&y[..])].into_iter().collect());
+        assert_eq!(names(&enrich), [canon(&y[..])].into_iter().collect());
+        assert_eq!((fa, fb, ea, eb), (2, 0, 1, 0));
+        // the denominators (k-mers >= 100 in each copy) do not depend on the rule
+        assert_eq!((ha, hb), (2, 0));
+        assert_eq!((ha2, hb2), (ha, hb));
+        Ok(())
+    }
 
     #[test]
     fn windows_classify_like_python() {
