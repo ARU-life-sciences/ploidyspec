@@ -71,12 +71,14 @@ under the new default (`panel_compare.py`). The floor run gives every published 
 With the plain contrast (cross - within) / (cross + within), 30 chromosomes in 14 species
 changed copy state, all towards more TE support, and about 13 of them rested on two marker
 fractions near 0 (ddSalTria1 chr08: 0.0000 within, 0.0015 cross, contrast 1.0). The
-contrast was therefore shrunk, (cross - within) / (cross + within + 0.02): with it 20 of
-1,744 chromosomes in 12 species change (76 species; wheat and three slow species still
-running), every one on a cross-lineage marker fraction of at least 2.5%, and two
-one-copy-apart calls the floor artefacts had made (ddSalTria1 chr01, daBudDavi1 chr05)
-are dropped. Summary answers change in 12 species, mostly the TE answer by a chromosome or
-two; rediploidization's answer in three (daBudDavi1 and daGalBore1 "No sign yet" ->
+contrast was therefore shrunk, (cross - within) / (cross + within + 0.02): with it 21 of
+1,818 chromosomes in 13 species change (81 species; lpTriTurg1_AB has no matrix stage to
+run rediploidization on), every one on a cross-lineage marker fraction of at least 2.5%,
+and two one-copy-apart calls the floor artefacts had made (ddSalTria1 chr01, daBudDavi1
+chr05) are dropped. Among them is SchYoun1 chr17, candidate -> partially_resolved, the
+snow carp chromosome with the second, inversion-based rediploidization mechanism; wheat's
+A and B sets, mMicAgr2 and qqAraQuad2 do not change. Summary answers change in 11
+species, mostly the TE answer by a chromosome or two; rediploidization's answer in three (daBudDavi1 and daGalBore1 "No sign yet" ->
 "Little sign", ddHypPerf1 "Little sign" -> "Likely under way"). The species medians keep
 the separation: te-subgenomes' positives 0.36-0.93 (drSorBris1 0.93, daHieSnow1 0.78),
 the auto anchors and "none" species at most 0.07.

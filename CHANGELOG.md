@@ -14,8 +14,8 @@
   between wheat's A and B homeologs it keeps most of its value (0.418 -> 0.312), and
   the lineage split of the six species te-subgenomes calls allo-like moves further
   from the auto and "none" species' (smallest 1.69 -> 2.16 against largest 1.22 ->
-  1.17, as cross/within ratios). Rerun on 76 panel species, 20 of 1,744 chromosomes
-  change copy state (12 species), each on a cross-lineage marker fraction of at least
+  1.17, as cross/within ratios). Rerun on 81 panel species, 21 of 1,818 chromosomes
+  change copy state (13 species), each on a cross-lineage marker fraction of at least
   2.5% (`dev/te_marker_rules/README.md`).
 - **The TE split is a contrast.** `te_marker_fraction_by_lineage.tsv` reports
   `split_contrast` = (cross - within) / (cross + within + 0.02) of the TE-marker
