@@ -11,13 +11,13 @@ trap 'rm -rf "$CARGO_HOME" "$CARGO_TARGET_DIR"' EXIT
 cd "$here"
 # tests in debug (overflow checks on), then the release build; a failing test
 # prints its messages and stops before the binary is copied
-if ! cargo test > "$CARGO_TARGET_DIR.test.log" 2>&1; then
+if ! cargo test --locked > "$CARGO_TARGET_DIR.test.log" 2>&1; then
     rg -A14 -e '^failures:' -e 'panicked' -e '^error' "$CARGO_TARGET_DIR.test.log" | head -80
     rm -f "$CARGO_TARGET_DIR.test.log"
     exit 1
 fi
 rg -e '^test result' "$CARGO_TARGET_DIR.test.log"
 rm -f "$CARGO_TARGET_DIR.test.log"
-cargo build --release 2>&1 | tail -3
+cargo build --release --locked 2>&1 | tail -3
 cp "$CARGO_TARGET_DIR/release/ploidyspec" "$out"
 "$out" --version

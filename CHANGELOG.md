@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (Tetramolopium), 2026-12-28
 
 - **TE markers from the true counts (method change; outputs change).** te-markers
   read every count below `--min-count` (100) as 0 before asking for 2x, so a k-mer

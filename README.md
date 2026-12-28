@@ -106,9 +106,10 @@ version's file for file on 11 simulated genomes and six panel species
 
 ## More
 
-- **Tests:** `cargo test` runs the unit tests in seconds;
-  `cargo test --release --test end_to_end -- --ignored` simulates every scenario, runs the
-  whole pipeline and checks it recovers the truth (a few minutes).
+- **Tests:** `cargo test` runs the unit tests in seconds.
+  `cargo test --release --test end_to_end -- --ignored --test-threads 1` simulates every
+  scenario, runs the whole pipeline on each and checks it recovers the truth (about 3
+  minutes on 4 cores).
 - **Figures later:** `ploidyspec-plots --outdir DIR`, then `ploidyspec report --outdir DIR`.
   `PLOIDYSPEC_PLOTS` names another plotting command.
 - **The panel PCA:** `ploidyspec-plots --panel DIR` after `ploidyspec panel`.

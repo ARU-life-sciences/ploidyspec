@@ -88,3 +88,16 @@ species, mostly the TE answer by a chromosome or two; rediploidization's answer 
 the separation: te-subgenomes' positives 0.36-0.93 (drSorBris1 0.93, daHieSnow1 0.78),
 the auto anchors and "none" species at most 0.07.
 
+
+## The merged `te` stage (2026-12-28)
+
+0.5.0 merged te-markers, te-markers-windowed, subgenome-report and te-subgenomes into the
+`te` stage and counts each copy's marker k-mers in memory instead of reading k=13 tables
+through enrich. `merge_check.sh` ran `te` on 12 panel species (wheat A, Hesperis, both snow
+carps, drLytSali1, daGleHede1, ddMalSylv1, drTriRepe1, ddLepDrab1, icStrMela3, daPilAura1,
+ddSalTria1) and compared with the `enrich_shrunk` run above: `te_markers_summary.tsv` 12/12
+and `auto_allo_index.tsv` 12/12 identical, `te_marker_fraction_by_lineage.tsv` 7/7 (the
+species with three or more copies), and the subgenome-repeat calls (k, chosen, consistent
+fraction, call) equal to the panel's in all 10 species where the panel ran that test.
+Peak memory 2.1-17.2 GB on 2 threads (Hesperis the largest); the whole stage took 3-39
+minutes per species.
