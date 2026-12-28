@@ -1,5 +1,5 @@
 """ploidyspec-plots: figures drawn from the tables alone (ploidyspec writes no
-figures). dev/golden/plots_compare.py compares them with the archived Python
+figures). dev/golden/plots_compare.py compared them with the Python version's
 stages' own on the golden cases; here, small hand-made tables."""
 import csv
 import os

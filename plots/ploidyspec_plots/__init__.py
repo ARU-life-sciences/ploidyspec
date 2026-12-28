@@ -6,8 +6,8 @@ PCA (poly_space_loadings.tsv and poly_space_pca.png). ploidyspec itself (Rust)
 writes the tables and no figures; `ploidyspec all` runs this before the report
 when it is on PATH (or named by PLOIDYSPEC_PLOTS).
 
-Each figure goes through the plotting function the archived Python version drew
-it with (copied to figures.py), with its data read back from the tables. Those
+Each figure goes through the plotting function the Python version (up to 0.3.0)
+drew it with (copied to figures.py), with its data read back from the tables. Those
 hold distances to 5-6 decimal places where the Python stages plotted
 full-precision values, so a figure can differ from the Python stage's in a few
 pixels: a heatmap cell one colour step away, a line's antialiasing, a colourbar

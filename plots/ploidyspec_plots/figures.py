@@ -1,8 +1,8 @@
 """
 The figures ploidyspec draws, one function per figure: the plotting functions of
-the archived Python version (archive/python/ploidyspec/), copied verbatim so the
-figures stay the same file for file, with the few helpers they need. The
-drawing code is maintained here; the archived copies are not.
+the Python version (up to 0.3.0; in git at tag v0.4.0, archive/python/ploidyspec/),
+copied verbatim so the figures stayed the same file for file, with the few helpers
+they need. The drawing code is maintained here.
 """
 
 import csv
