@@ -2,8 +2,8 @@
 //! directory (panel_summary.tsv, genome_partition.tsv, rediploidization_panel.tsv,
 //! species_summaries.tsv, te_subgenomes_panel.tsv, supplementary/te_markers_panel.tsv
 //! and poly_space_features.tsv). A port of ploidyspec/panel.py. The exploratory
-//! PCA (poly_space_loadings.tsv and its figure) stays in the Python version: its
-//! LAPACK SVD's signs cannot be reproduced, and it exists for the figure.
+//! PCA (poly_space_loadings.tsv and its figure) is drawn by `ploidyspec-plots --panel`:
+//! its LAPACK SVD's signs cannot be reproduced, and it exists for the figure.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -260,7 +260,7 @@ pub fn panel(results: &Path, outdir: &Path) -> Result<()> {
     }
     fs::write(supp.join("te_markers_panel.tsv"), text)?;
 
-    // poly-space features (the PCA itself is drawn by the Python version)
+    // poly-space features (the PCA itself is drawn by ploidyspec-plots --panel)
     let raw = features(&summary, &redip);
     let kept: Vec<&String> = raw.iter().filter(|(_, f)| f.iter().all(|x| x.is_some())).map(|(s, _)| s).collect();
     let excluded: Vec<&String> = raw.keys().filter(|s| !kept.contains(s)).collect();

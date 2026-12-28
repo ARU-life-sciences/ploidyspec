@@ -1,5 +1,10 @@
 # TE-marker rules: the floor rule against enrich's score
 
+The scripts here (`run.sh`, `panel_run.sh`) ran on commit 30bb21f: they call the hidden
+`te-marker-rules` command and the `te-markers` and `subgenome-report` stages, which 0.5.0
+merged into the `te` stage (check out 30bb21f to rerun them). `merge_check.sh` checks the
+merged stage against their panel outputs (below).
+
 Does marking TE k-mers by mmkt enrich's score give better markers than te-markers'
 rule? The rule today (`floor`) reads every count below `--min-count` (100) as 0 and
 then asks for 2x, so a k-mer at 150 in one copy and 99 in the other is a marker (150

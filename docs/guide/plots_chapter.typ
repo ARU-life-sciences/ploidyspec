@@ -192,7 +192,7 @@ windows, but the plot still shows them.
 
 == TE-marker painting (`subgenomes/te_markers_windowed_*.png`)
 
-*What it shows* (with `--with-te-markers-windowed`). For a pair of copies, each
+*What it shows* (with `--with-te-paint`). For a pair of copies, each
 window coloured by whose fossil-TE markers it matches (Section 6.8): blue for
 the first copy, red for the second, grey when markers of both or neither
 dominate (ambiguous), light grey when the window has no markers.

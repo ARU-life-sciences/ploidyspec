@@ -31,6 +31,25 @@
   still accepted, as the plain contrast of that ratio); the panel's
   `te_contrast_median` replaces `te_split_median`. Outputs from before 0.5.0 are read
   from their within and cross fractions, which every version writes.
+- **One TE stage, `te` (command line changes).** `te-markers`, `te-markers-windowed`,
+  `subgenome-report` and `te-subgenomes` are now one stage, `ploidyspec te`: the TE
+  markers between the copies of each chromosome, the TE contrast by lineage and the
+  auto/allo index, then the subgenome-specific repeat test; `te --paint` also paints
+  each copy's windows by its pairs' markers. In `all`, `--with-te` and
+  `--with-te-paint` replace `--with-te-markers` and `--with-te-markers-windowed`
+  (still accepted). The marker k-mers of each copy are counted in memory, capped at
+  32,767 as in a k-mer table, instead of from k=13 tables on disk, so the stage
+  writes no `ktabs_k13/` (one table per copy before); `--marker-k` is at most 14.
+  The output files are the same: the markers equal mmkt enrich's on the tables for
+  both rules (unit tests), and on 12 panel species the TE summaries, auto/allo
+  indices and by-lineage fractions are byte for byte those of the 0.5.0 te-markers
+  run (`dev/te_marker_rules/merge_check.sh`). The hidden `te-marker-rules` research
+  command is gone (it ran the rule comparison in `dev/te_marker_rules/`; commit
+  30bb21f has it).
+- **The archived Python version is removed from the tree.** It is in git at tag v0.4.0
+  (`archive/python/`). `ploidyspec simulate` replaces its `simulate`, and the
+  end-to-end truth tests are Rust (`tests/end_to_end.rs`), so nothing in the
+  repository or CI needs Python apart from the figures (`plots/`).
 - **Windowed tables from before the position-free rewrite are read again.** Tables with
   a symmetric `jaccard_distance` (no `distance`), as some panel species still have
   (ddHypPerf1, lpTriTurg1_B, ddAraThal4, drIngLaur1, drUrtDioi1), made rediploidization

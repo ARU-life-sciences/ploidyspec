@@ -1,6 +1,7 @@
-//! ploidyspec: polyploid origin and rediploidization from haplotype assemblies. Every
-//! stage reproduces the Python version's outputs byte for byte (dev/golden/); the
-//! figures are drawn by the Python package's `ploidyspec-plots` from the tables.
+//! ploidyspec: polyploid origin and rediploidization from haplotype assemblies. Up to
+//! 0.4.0 every stage reproduced the Python version's outputs byte for byte
+//! (dev/golden/); 0.5.0 changed the TE markers on purpose (CHANGELOG). The figures are
+//! drawn by the Python package `ploidyspec-plots` (plots/) from the tables.
 
 mod hclust;
 mod homeologs;
@@ -54,7 +55,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Stage {
     /// run prepare -> kmers -> matrix -> homeologs -> windowed -> structure -> rediploidization
-    /// -> summary -> plots -> report (see --with-* and --full for the opt-in stages)
+    /// -> summary -> plots -> report (--with-windowed-homeologs, --with-te and --full add stages)
     All(AllArgs),
     /// what the run needs, and whether the figures can be drawn (ploidyspec-plots)
     Check {
@@ -84,14 +85,10 @@ enum Stage {
     Windowed(Common),
     /// the homeology map, then windowed tracks along each homeolog pair and controls
     WindowedHomeologs(Common),
-    /// differential high-copy (TE-like) k-mer markers between haplotype copies
-    TeMarkers(Common),
-    /// paint each copy's windows by the te-markers markers
-    TeMarkersWindowed(Common),
-    /// auto/allo index and TE-marker split by lineage from the te-markers outputs
-    SubgenomeReport(Common),
-    /// subgenome-specific repeat k-mers across homeologous sets, with a shuffle null and painting
-    TeSubgenomes(Common),
+    /// repeat (TE-like) k-mers: markers between the haplotype copies of each chromosome (the
+    /// TE contrast by lineage, the auto/allo index), then subgenome-specific repeat k-mers
+    /// across homeologous sets, with a shuffle null and window painting
+    Te(TeArgs),
     /// fusions, lineages, ancient pairing and residual tetrasomy per chromosome
     Rediploidization(Common),
     /// plain-language answers to the four questions (summary.tsv, summary.md)
@@ -114,7 +111,7 @@ enum Stage {
         /// where to write the panel tables
         #[arg(long)]
         outdir: PathBuf,
-        /// species categories (for the PCA figure, drawn by the Python version)
+        /// species categories (for the PCA figure, which ploidyspec-plots --panel draws)
         #[arg(long)]
         categories: Option<PathBuf>,
     },
@@ -123,21 +120,6 @@ enum Stage {
         /// species results directory
         #[arg(long)]
         outdir: PathBuf,
-    },
-    /// (research) every same-chromosome pair's TE markers under several marker rules
-    /// (dev/te_marker_rules/); reads OUTDIR's marker-k tables, writes OUT only
-    #[command(hide = true)]
-    TeMarkerRules {
-        #[arg(long)]
-        outdir: PathBuf,
-        #[arg(long)]
-        out: PathBuf,
-        #[arg(long, default_value_t = te_markers::DEFAULT_MARKER_K)]
-        marker_k: usize,
-        #[arg(long, default_value_t = te_markers::DEFAULT_MIN_COUNT)]
-        min_count: u16,
-        #[arg(long)]
-        threads: Option<usize>,
     },
     /// (testing) chrom-label reconciliation alone: OUTDIR/sequences.tsv against a
     /// distance matrix (one row per line, tab-separated, full precision)
@@ -159,22 +141,33 @@ struct AllArgs {
     /// ancestral pairs are found)
     #[arg(long)]
     with_windowed_homeologs: bool,
-    /// also run te-markers + subgenome-report + te-subgenomes
-    #[arg(long)]
-    with_te_markers: bool,
-    /// also run te-markers-windowed (implies --with-te-markers) + subgenome-report (the most
-    /// expensive stage)
-    #[arg(long)]
-    with_te_markers_windowed: bool,
+    /// also run the te stage (the TE contrast and auto/allo index, the subgenome-specific
+    /// repeat test)
+    #[arg(long, alias = "with-te-markers")]
+    with_te: bool,
+    /// also paint each copy's windows by its pairs' TE markers (implies --with-te; the most
+    /// expensive step)
+    #[arg(long, alias = "with-te-markers-windowed")]
+    with_te_paint: bool,
     /// every stage that adds a reading: --with-windowed-homeologs (residual tetrasomy,
-    /// exchange, the homeology map) and --with-te-markers (the TE index and the
-    /// subgenome-specific repeat test). Not --with-te-markers-windowed, the most expensive
+    /// exchange, the homeology map) and --with-te. Not --with-te-paint, the most expensive
     #[arg(long)]
     full: bool,
     /// delete k-mer tables, per-chromosome FASTAs and temp dirs after the run (keeps every
     /// table and plot; re-running a stage later rebuilds what it needs)
     #[arg(long)]
     cleanup: bool,
+}
+
+/// `te`: the shared flags and the painting switch.
+#[derive(Args)]
+struct TeArgs {
+    #[command(flatten)]
+    common: Common,
+    /// also paint each copy's windows (--window, --step) by its pairs' markers
+    /// (subgenomes/te_markers_windowed_*.tsv; the most expensive step)
+    #[arg(long)]
+    paint: bool,
 }
 
 /// The Python version's add_common_args: the same flags, so command lines carry over.
@@ -240,76 +233,76 @@ struct Common {
     /// windowed-homeologs: stop after the homeology map
     #[arg(long)]
     map_only: bool,
-    /// te-markers: k-mer size for the markers
+    /// te: k-mer size for the TE markers (at most 14)
     #[arg(long, default_value_t = te_markers::DEFAULT_MARKER_K)]
     marker_k: usize,
-    /// te-markers: a k-mer is high-copy at this count or more
+    /// te: a k-mer is high-copy at this count or more
     #[arg(long, default_value_t = te_markers::DEFAULT_MIN_COUNT)]
     min_count: u16,
-    /// te-markers: a marker's count is at least this times the other copy's
+    /// te: a marker is enriched at least this many times over the other copy (log2 score)
     #[arg(long, default_value_t = te_markers::DEFAULT_MIN_RATIO)]
     min_ratio: f64,
-    /// te-markers: enrich = the length-normalised score on the true counts; floor = the
+    /// te: enrich = the length-normalised score on the true counts; floor = the
     /// Python version's rule (counts below --min-count read as 0), for its outputs
     #[arg(long, value_enum, default_value = "enrich")]
     marker_rule: te_markers::MarkerRule,
-    /// te-subgenomes: k-mer size for the repeat k-mers (<= 16)
+    /// te (subgenome repeats): k-mer size for the repeat k-mers (<= 16)
     #[arg(long, default_value_t = 15)]
     te_k: usize,
-    /// te-subgenomes: occurrences a copy needs to count as high for a k-mer
+    /// te (subgenome repeats): occurrences a copy needs to count as high for a k-mer
     #[arg(long, default_value_t = 20)]
     min_high: u32,
-    /// te-subgenomes: density ratio between high and low copies
+    /// te (subgenome repeats): density ratio between high and low copies
     #[arg(long, default_value_t = 10.0)]
     ratio: f64,
-    /// te-subgenomes: multi-set k-mers kept for clustering and the null
+    /// te (subgenome repeats): multi-set k-mers kept for clustering and the null
     #[arg(long, default_value_t = 300_000)]
     max_kmers: usize,
-    /// te-subgenomes: shuffles in the null (the call needs the consistent fraction above
+    /// te (subgenome repeats): shuffles in the null (the call needs the consistent fraction above
     /// their maximum; 1000, up from the Python version's 200, so a value in the null's
     /// tail is less at the mercy of the seed)
     #[arg(long, default_value_t = 1000)]
     null: usize,
-    /// te-subgenomes: most clusters tried
+    /// te (subgenome repeats): most clusters tried
     #[arg(long, default_value_t = 4)]
     max_k: usize,
-    /// te-subgenomes: painting window in bp
+    /// te (subgenome repeats): painting window in bp
     #[arg(long, default_value_t = 500_000)]
     te_window: usize,
-    /// te-subgenomes: nats between best and second cluster
+    /// te (subgenome repeats): nats between best and second cluster
     #[arg(long, default_value_t = 5.0)]
     llr: f64,
-    /// te-subgenomes: windows in a foreign run reported in foreign_segments.tsv
+    /// te (subgenome repeats): windows in a foreign run reported in foreign_segments.tsv
     #[arg(long, default_value_t = 3)]
     min_run: usize,
-    /// te-subgenomes: seed of this port's own generator (subsample and null)
+    /// te (subgenome repeats): seed of this port's own generator (subsample and null)
     #[arg(long, default_value_t = 1)]
     seed: u64,
-    /// te-subgenomes: no painting
+    /// te (subgenome repeats): no painting
     #[arg(long)]
     no_paint: bool,
-    /// te-subgenomes: k = the smallest k whose consistent fraction is >= this times the best
+    /// te (subgenome repeats): k = the smallest k whose consistent fraction is >= this times the best
     #[arg(long, default_value_t = 0.9)]
     k_tolerance: f64,
-    /// te-subgenomes: call threshold on the consistent fraction
+    /// te (subgenome repeats): call threshold on the consistent fraction
     #[arg(long, default_value_t = 0.15)]
     min_consistent: f64,
-    /// te-subgenomes: fraction of informative chromosomes whose TE split must match the distance split
+    /// te (subgenome repeats): fraction of informative chromosomes whose TE split must match the distance split
     #[arg(long, default_value_t = 2.0 / 3.0)]
     min_agree: f64,
-    /// te-subgenomes: informative chromosomes/sets needed for the distance check
+    /// te (subgenome repeats): informative chromosomes/sets needed for the distance check
     #[arg(long, default_value_t = 5)]
     min_agree_sets: usize,
-    /// te-subgenomes: length-confound share of split cross-number sets
+    /// te (subgenome repeats): length-confound share of split cross-number sets
     #[arg(long, default_value_t = 0.8)]
     confound_frac: f64,
-    /// te-subgenomes: length-confound median length ratio
+    /// te (subgenome repeats): length-confound median length ratio
     #[arg(long, default_value_t = 1.5)]
     confound_ratio: f64,
-    /// te-subgenomes: haplotype guard, largest share of haplotype pairs split
+    /// te (subgenome repeats): haplotype guard, largest share of haplotype pairs split
     #[arg(long, default_value_t = 0.25)]
     hap_split_max: f64,
-    /// te-subgenomes: haplotype pairs needed before the guard applies
+    /// te (subgenome repeats): haplotype pairs needed before the guard applies
     #[arg(long, default_value_t = 5)]
     min_hap_pairs: usize,
     /// rediploidization: a placed copy this many times its siblings' median length is tested for a fusion
@@ -434,6 +427,18 @@ fn rediploidization_stage(c: &Common) -> Result<()> {
     )
 }
 
+/// The te stage: the markers, (--paint) their windows, the TE contrast by lineage and the
+/// auto/allo index (subgenome_report), then the subgenome-specific repeat test.
+fn te_stage(c: &Common, paint: bool) -> Result<()> {
+    let t = threads(c.threads);
+    te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, c.marker_rule, t)?;
+    if paint {
+        te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, t)?;
+    }
+    subgenome_report::subgenome_report(&c.outdir)?;
+    te_subgenomes_stage(c)
+}
+
 fn te_subgenomes_stage(c: &Common) -> Result<()> {
     te_subgenomes::te_subgenomes(
         &c.outdir,
@@ -536,7 +541,7 @@ fn cleanup_stage(outdir: &std::path::Path) -> Result<()> {
 /// The Python version's cmd_all, stage for stage.
 fn all_stages(a: &AllArgs) -> Result<()> {
     let c = &a.common;
-    let (with_wh, with_te) = (a.with_windowed_homeologs || a.full, a.with_te_markers || a.full);
+    let (with_wh, with_te) = (a.with_windowed_homeologs || a.full, a.with_te || a.with_te_paint || a.full);
     let t = threads(c.threads);
     prepare_stage(c)?;
     let ks = kmers::parse_k_list(&c.k)?;
@@ -548,16 +553,8 @@ fn all_stages(a: &AllArgs) -> Result<()> {
         windowed_homeologs_stage(c)?;
     }
     structure::structure(&c.outdir)?;
-    let run_te = with_te || a.with_te_markers_windowed;
-    if run_te {
-        te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, c.marker_rule, t)?;
-    }
-    if a.with_te_markers_windowed {
-        te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, t)?;
-    }
-    if run_te {
-        subgenome_report::subgenome_report(&c.outdir)?;
-        te_subgenomes_stage(c)?;
+    if with_te {
+        te_stage(c, a.with_te_paint)?;
     }
     rediploidization_stage(c)?;
     summary::summary(&c.outdir)?;
@@ -594,21 +591,13 @@ fn main() -> Result<()> {
         Stage::Matrix(c) => matrix::matrix(&c.outdir, &kmers::parse_k_list(&c.k)?, threads(c.threads))?,
         Stage::Homeologs(c) => homeologs::homeologs(&c.outdir, c.fdr_alpha, c.min_effect)?,
         Stage::Windowed(c) => windowed::windowed(&c.outdir, c.window_k, c.window, c.step, threads(c.threads))?,
-        Stage::SubgenomeReport(c) => subgenome_report::subgenome_report(&c.outdir)?,
         Stage::Summary { outdir } => summary::summary(&outdir)?,
         Stage::Report { outdir } => report::report(&outdir)?,
         Stage::Panel { results, outdir, categories: _ } => panel::panel(&results, &outdir)?,
         Stage::Rediploidization(c) => rediploidization_stage(&c)?,
-        Stage::TeSubgenomes(c) => te_subgenomes_stage(&c)?,
-        Stage::TeMarkers(c) => te_markers::te_markers(&c.outdir, c.marker_k, c.min_count, c.min_ratio, c.marker_rule, threads(c.threads))?,
-        Stage::TeMarkersWindowed(c) => {
-            te_markers::te_markers_windowed(&c.outdir, c.marker_k, c.min_ratio, c.window, c.step, threads(c.threads))?
-        }
+        Stage::Te(a) => te_stage(&a.common, a.paint)?,
         Stage::WindowedHomeologs(c) => windowed_homeologs_stage(&c)?,
         Stage::Structure { outdir } => structure::structure(&outdir)?,
-        Stage::TeMarkerRules { outdir, out, marker_k, min_count, threads: t } => {
-            te_markers::marker_rules(&outdir, &out, marker_k, min_count, threads(t))?
-        }
         Stage::Reconcile { outdir, distance } => {
             let seq_tsv = outdir.join("sequences.tsv");
             let mut units = kmers::load_sequences(&seq_tsv)?;

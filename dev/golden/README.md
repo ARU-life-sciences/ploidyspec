@@ -57,8 +57,9 @@ inputs: Python runs it in runs/pystage/CASE, Rust in a plain copy of that dir
 taken just before (runs/rust_s/CASE), so a stage is never judged on an earlier
 stage's last-digit differences.
 
-Status of the Rust port (2026-12-16; now the crate at the repository root, with the
-archived Python version in archive/python/). Stage by stage on shared
+Status of the Rust port (2026-12-16; now the crate at the repository root; the
+Python version was archived in archive/python/ at tag v0.4.0 and removed after it, and
+the harness runs the frozen copies in $GOLDEN/code and $GOLDEN/bin). Stage by stage on shared
 inputs (stage_shared.sh, matrix_species.sh), then end to end from scratch
 (e2e_compare.sh: RUST_ARM=rust_e2e vs the oracle, PY_ARM=pyslice for the species):
 
@@ -117,6 +118,13 @@ the oracle's. `--marker-rule floor` (RUST_EXTRA for run_rust.py, RUST_ALL_EXTRA 
 run_case.py rust_all*) gives the oracle's te-markers files byte for byte, and with it
 the copy states are the oracle's (the contrast threshold 1/3 is the old ratio 2);
 `rust_all_v05` is the 0.5.0 baseline for everything else.
+
+0.5.0 also merged te-markers, te-markers-windowed, subgenome-report and te-subgenomes
+into one `te` stage (`te --paint` for the windows), with each copy's marker k-mers
+counted in memory instead of from k=13 tables: the scripts here that call the old
+stage names run binaries up to 0.4.0. The merged stage's TE files equal the 0.5.0
+te-markers' byte for byte (src/te_markers.rs tests; dev/te_marker_rules/merge_check.sh
+on 12 panel species).
 
 End to end against the oracle's full pipeline: sims 154/155 files identical + that
 1 cell; species 90/90 identical (also 90/90 against the oracle's Python run of just

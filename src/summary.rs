@@ -710,7 +710,7 @@ fn answer_te_subgenomes(t: &HashMap<&'static str, String>) -> Answer {
     let (a, b) = agree(&get("sets_agreeing"));
     let blocks = get("blocks_call");
     let mut ev = format!(
-        "te-subgenomes: consistent fraction {} vs shuffled max {} (p = {}), k = {} clusters of {} copies, {a}/{b} sets agree with homeolog distance",
+        "subgenome-specific repeats: consistent fraction {} vs shuffled max {} (p = {}), k = {} clusters of {} copies, {a}/{b} sets agree with homeolog distance",
         fmt_f(cf, 2),
         fmt_f(nm, 3),
         get("p"),

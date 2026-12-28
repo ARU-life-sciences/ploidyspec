@@ -412,10 +412,13 @@ lie on (grey: no homeolog detected).
 
 ## `subgenomes/` — differential fossil-TE markers (the resolver/phaser)
 
-Only present for species where `te-markers`/`te-markers-windowed` have
-actually been run (opt-in via `all --with-te-markers`/`--with-te-markers-windowed`,
-or as standalone stages — not run by plain `all`, since `te-markers-windowed`
-in particular is expensive, ~8h for wheat's large chromosomes). Implements
+Written by the `te` stage (`ploidyspec te`, or `all --with-te`/`--full`; not run by
+plain `all`). The painted windows need `te --paint` (`all --with-te-paint`), the most
+expensive step, ~8 h for wheat's large chromosomes. Up to 0.4.0 these were the
+`te-markers`, `te-markers-windowed` and `subgenome-report` stages, which read each
+copy's k-mer counts from tables on disk (`ktabs_k13/`); since 0.5.0 the `te` stage
+counts each copy in memory, capped at 32,767 as those tables were, and writes the
+same files without the tables. Implements
 the Jaron/Cerca method
 (github.com/KamilSJaron/k-mer-approaches-for-biodiversity-genomics, linked
 in `README.md`): isolates k-mers that are both **high-copy**
@@ -602,7 +605,7 @@ pairs average `te_marker_fraction` 0.598 vs. 0.291 for `HAP2`/`HAP3`/`HAP4`-only
 pairs — almost double, so in this case the asymmetry *does* correlate with
 real inflation (plausibly because content that never got placed into
 `HAP1`'s chromosome-scale scaffolds is genuinely absent from what
-`te-markers` compares, not just an unplaced-file bookkeeping difference).
+the TE markers compare, not just an unplaced-file bookkeeping difference).
 **Use 0.291, not the raw panel mean (0.445, which is `HAP1`-inflated), as
 `ddHypMacu1`'s trustworthy value.** Confirmed a second time for
 `daBudDavi1`'s `chr05`/`HAP2` (above, a 2-haplotype species — same failure
@@ -639,7 +642,8 @@ against `windowed/`'s divergence track or an assembly viewer.
 
 ## `te_subgenomes/` — subgenome-specific repeats (the TE call)
 
-Written by `ploidyspec te-subgenomes` (and by `all --with-te-markers`/`--full`).
+Written by the `te` stage after `subgenomes/` (`ploidyspec te`, `all --with-te`/`--full`;
+`te-subgenomes` up to 0.4.0).
 Asks whether the same repeat k-mers mark one group of copies across
 chromosome numbers, as when progenitors with separate TE histories merged
 (allo-like), rather than differing copy by copy (auto-like). Where it has run,
@@ -714,7 +718,7 @@ marker density of each cluster's markers inside each cluster's copies (per Mb).
 
 Pulls together the rediploidization evidence the other stages compute, plus one
 new test (fusion detection), into one per-chromosome table. Run after `matrix`,
-`homeologs` and `windowed`; uses `te-markers` output when present. Only the
+`homeologs` and `windowed`; uses the `te` stage's output when present. Only the
 unplaced-scaffold fusion test does new k-mer work, and only for the handful of
 unplaced sequences long enough to be whole chromosomes.
 
@@ -781,8 +785,8 @@ Xie et al. 2026, oldest first, recovered without prior knowledge.
 - `dist_split`: mean cross-group / mean within-group whole-chromosome distance.
   ~1 = no lineage structure. `SchCurv1` chr19 = 8.1, chr17 = 1.2, most
   chromosomes 1.0-1.1.
-- `te_contrast`: the TE-marker `split_contrast` for the same chromosome, if te-markers
-  ran (`te_split`, a ratio, before 0.5.0).
+- `te_contrast`: the TE-marker `split_contrast` for the same chromosome, if the `te`
+  stage ran (`te_split`, a ratio, before 0.5.0).
 - `window_split_frac`, `split_extent`, `split_segments`: where along the
   chromosome the split holds. Read along each copy that has another copy in its
   own group: per window, mean distance to the other group's copies over mean
@@ -1064,7 +1068,7 @@ collects every species' outputs. Core tables:
   for species that haven't run the stage.
 - `rediploidization_panel.tsv`: one row per species from
   `rediploidization_summary.tsv`.
-- `te_subgenomes_panel.tsv`: one row per species that ran `te-subgenomes`: the
+- `te_subgenomes_panel.tsv`: one row per species with `te_subgenomes/` outputs: the
   whole-chromosome `call` and its scores, `excess_over_null` (consistent
   fraction minus null maximum), sets agreeing with distance, the blocks-only
   call (`n/a` where it restricted nothing: no set spans two numbers, or no

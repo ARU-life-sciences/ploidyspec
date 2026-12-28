@@ -614,10 +614,10 @@ chromosomes.
 == Installing and running
 
 ```
-conda env create -f environment.yml && conda activate ploidyspec
-pip install .
+cargo install ploidyspec          # or a release binary, or bioconda
+pip install ./plots               # the figures (ploidyspec-plots)
 ploidyspec all --manifest manifests/sp.tsv --outdir results/sp --threads 8
-ploidyspec all ... --with-te-markers --with-windowed-homeologs   # optional stages
+ploidyspec all ... --with-te --with-windowed-homeologs   # optional stages
 ploidyspec panel --results results --outdir meta                 # many species
 ```
 
@@ -660,12 +660,12 @@ panel was 0.2-13 hours per species. k-mer tables dominate disk use;
     gutter: 4pt,
     stage("9 summary, 10 report")[four answers with confidence and evidence; HTML page],
     arrow,
-    stage("optional: te-markers")[repeat k-mers private to one copy],
+    stage("optional: te")[repeat k-mers private to one copy or subgenome],
     stage("many species: panel")[cross-species tables],
   ),
   caption: [`ploidyspec all` runs these in order. Stage 6 runs with
-  `--with-windowed-homeologs` (recommended), te-markers with
-  `--with-te-markers`. Each stage reads only files written by earlier stages,
+  `--with-windowed-homeologs` (recommended), te with
+  `--with-te`. Each stage reads only files written by earlier stages,
   so any stage can be re-run on its own.],
 )
 
@@ -982,7 +982,7 @@ but the size-independent subgenome partition of the homeologs stage
 `pair_depth_cv` = SD / mean of the accepted pairs' distances: one duplication
 event diverges every pair to about the same depth (`daGleHede1` 0.042).
 
-== te-markers (optional)
+== te (optional): TE markers
 
 For each pair of copies of a chromosome, at k = 13: high-copy k-mers (count
 ≥ 100, mostly repeats) and markers (high-copy k-mers ≥ 2× more abundant in one

@@ -297,7 +297,7 @@ fn render(outdir: &Path) -> String {
         };
         sections.push(format!(
             "<section>
-  <h2>Subgenome-specific repeats (te-subgenomes)</h2>
+  <h2>Subgenome-specific repeats (te)</h2>
   <p class=\"note\">Repeat k-mers near-absent from some copies of a chromosome number and
   abundant in others. A k-mer is consistent when its high copies fall in one cluster in
   every set it splits; allopolyploid subgenomes with separate TE histories give many such
@@ -367,7 +367,7 @@ fn render(outdir: &Path) -> String {
             table_html(read_table(&sdir.join("subgenome_windows_summary.tsv")).as_ref(), None),
         ));
     } else {
-        sections.push(not_run("TE markers", "te-markers not run for this species."));
+        sections.push(not_run("TE markers", "the te stage was not run for this species."));
     }
 
     let species = esc(&species);

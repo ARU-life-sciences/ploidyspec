@@ -1,4 +1,4 @@
-//! `subgenome-report`: the auto<->allo index from the TE markers
+//! The `te` stage's TE report: the auto<->allo index from the TE markers
 //! (subgenomes/auto_allo_index.tsv), the TE-marker split by lineage
 //! (te_marker_fraction_by_lineage.tsv) and the window-level summaries of the
 //! painted tracks. A port of ploidyspec/subgenome_report.py: aggregation of
@@ -173,7 +173,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
     let sdir = outdir.join("subgenomes");
     let summary = sdir.join("te_markers_summary.tsv");
     let Ok(text) = fs::read_to_string(&summary) else {
-        log(&format!("no te_markers_summary.tsv in {} -- run `te-markers` first, skipping subgenome report", outdir.display()));
+        log(&format!("no te_markers_summary.tsv in {} -- run the `te` stage, skipping the TE report", outdir.display()));
         return Ok(());
     };
     let rows = pycsv::dict_rows(&text);
@@ -182,7 +182,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
         return Ok(());
     }
     if !rows[0].contains_key("n_highcopy_a") {
-        log("te_markers_summary.tsv predates the n_highcopy_a/b columns -- rerun `te-markers` to get the auto/allo index");
+        log("te_markers_summary.tsv predates the n_highcopy_a/b columns -- rerun the `te` stage to get the auto/allo index");
         return Ok(());
     }
     let mut index_text = pycsv::row(&[
@@ -308,7 +308,7 @@ pub fn subgenome_report(outdir: &Path) -> Result<()> {
     }
     if win_rows.is_empty() {
         log(&format!(
-            "wrote auto_allo_index.tsv ({} pairs) -- no te-markers-windowed output found, skipping window-level reports",
+            "wrote auto_allo_index.tsv ({} pairs) -- no painted windows (te --paint), skipping window-level reports",
             index.len()
         ));
     } else {

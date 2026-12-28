@@ -1,4 +1,4 @@
-//! `te-subgenomes`: subgenome-specific repeat k-mers with a shuffle null,
+//! The `te` stage's subgenome-specific repeat k-mers, with a shuffle null,
 //! homeologous sets across chromosome numbers and likelihood window painting
 //! (te_subgenomes/, te_subgenomes_blocks/). A port of ploidyspec/te_subgenomes.py.
 //!
@@ -1196,7 +1196,7 @@ pub fn te_subgenomes(outdir: &Path, o: &Opts) -> Result<()> {
             recall(outdir, &whole)?;
         }
     } else {
-        log("te-subgenomes: no homeologs/homeolog_blocks.tsv (run windowed-homeologs) -- no blocks run, so the length check cannot be cleared");
+        log("subgenome repeats: no homeologs/homeolog_blocks.tsv (run windowed-homeologs) -- no blocks run, so the length check cannot be cleared");
     }
     Ok(())
 }
