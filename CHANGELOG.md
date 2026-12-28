@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Documentation matches the code.** OUTPUTS.md, docs/stages.md and two help strings
+  described some stages as they used to work. Corrected: the whole-chromosome distance
+  is taken at one k (the largest above the chance floor), not a consensus over k; the
+  homeolog test runs on size-adjusted distances, clips only the low side, needs a 2%
+  minimum effect, and `homeolog_pairs.tsv` reports the raw distance; windowed distances
+  are plain containment, from mmkt (not FastK profiles); the subgenome-repeat null is
+  1,000 shuffles and writes no count cache; a length-confounded call can only be cleared
+  with the homeology map (`--full`); the orphan-scaffold length floor includes
+  `--min-len`; `panel --categories` is not used by `ploidyspec panel`; the homeology map
+  needs more than 3 chromosomes; and the two TE paintings are told apart.
+
 ## 0.5.0 (Tetramolopium), 2026-12-28
 
 - **TE markers from the true counts (method change; outputs change).** te-markers

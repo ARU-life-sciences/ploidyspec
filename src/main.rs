@@ -78,7 +78,7 @@ enum Stage {
     Prepare(Common),
     /// build per-chromosome k-mer tables (FastK layout, counted with mmkt)
     Kmers(Common),
-    /// all-vs-all whole-chromosome distance matrix (multi-k Mash consensus)
+    /// all-vs-all whole-chromosome distance matrix (Mash distance at the largest k above the chance floor)
     Matrix(Common),
     /// candidate ancestral (paleopolyploid) chromosome pairs from the matrix
     Homeologs(Common),
@@ -112,7 +112,7 @@ enum Stage {
         /// where to write the panel tables
         #[arg(long)]
         outdir: PathBuf,
-        /// species categories (for the PCA figure, which ploidyspec-plots --panel draws)
+        /// not used here: give it to ploidyspec-plots --panel, which draws the PCA and colours it by category
         #[arg(long)]
         categories: Option<PathBuf>,
     },

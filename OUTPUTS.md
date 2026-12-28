@@ -7,9 +7,11 @@ A/B subgenomes are independently known ground truth). **Both of these are
 confirmed allopolyploids**, not an auto/allo pair — `daGleHede1`'s
 haplotype-copy distance (0.0099) is used below purely as a within-individual
 heterozygosity reference point, not as an autopolyploid-like baseline. The
-panel currently has no confirmed autopolyploid or diploid calibration point
-for the low end of the te-marker auto/allo scale (see `subgenomes/`
-section) — that's a real gap, not an oversight.
+autopolyploid anchors are the snow carps (`SchCurv1`, `SchYoun1`; Xie et al.
+2026) and `drLytSali1` (*Lythrum salicaria*), and the diploid anchor is
+`ddMalSylv1` (*Malus sylvestris*). The worked numbers are from the
+development panel; the TE-marker counts and fractions in the `subgenomes/`
+section were measured with the pre-0.5.0 marker rule (see the note there).
 
 ## Directory layout
 
@@ -22,15 +24,15 @@ results/<species>/
   subgenomes/                     fossil-TE marker output, windowed subgenome painting, auto/allo index
   te_subgenomes/                  subgenome-specific repeat test: call, clusters, painting
   te_subgenomes_blocks/           the same counted over homeology-map blocks only
-  structure/                      inheritance-mode metrics, diffuse genome-wide chromosome partitions
+  structure/                      diffuse genome-wide chromosome partitions, homeolog-pair synchrony
   rediploidization/               chromosome fusions, per-chromosome lineage structure and rediploidization state
 ```
 
-Everything under `matrix/`/`windowed/`/`homeologs/`/`subgenomes/` is derived,
-in that dependency order — `windowed`, `homeologs` and `subgenomes` all need
-`matrix` to have run first (and `subgenomes` needs `windowed` too, for the
-`windowed_distance_cv` column). `sequences.tsv`/`unplaced.tsv` sit at the top
-level since everything else depends on them.
+Every stage reads `sequences.tsv` (and `unplaced.tsv` for the fusion test).
+`matrix` needs the k-mer tables; `homeologs` needs `matrix`; `windowed` needs only
+the k-mer tables; `structure` reads `homeologs/`; the `te` stage counts from
+`chroms/` and reads `windowed/` for the `windowed_distance_cv` column and
+`homeologs/` for the subgenome-repeat test; `rediploidization` reads all of these.
 
 ## `sequences.tsv` / `unplaced.tsv` (from `prepare`)
 
@@ -82,8 +84,9 @@ chance-collision noise floor for that pair (see `src/mash.rs`) — the distance
 value exists but is closer to noise than signal, treat it as a lower bound /
 "beyond what this k-mer sweep can resolve," not a trustworthy number.
 
-**`whole_chrom_multi_k.tsv`**: the full per-(pair, k) sweep behind the
-consensus `distance` — every k's raw jaccard/containment/distance and
+**`whole_chrom_multi_k.tsv`**: the full per-(pair, k) sweep behind
+`distance` (taken from one k, `chosen_k`, not averaged over k) — every k's raw
+jaccard/containment/distance and
 whether *that specific k* was resolution-limited. This is what
 `k_resolution_diagnostic.png` plots.
 
@@ -146,12 +149,13 @@ as do the much larger windowed homeolog tables (`homeologs/windowed_*.tsv`).
 **`windowed_chrNN.tsv`** (one per chromosome number) and **`windowed_all.tsv`**:
 one row per window of one copy (`unit_a`, positions along *its own*
 coordinates) against another copy (`unit_b`). Each window's k-mers are looked
-up anywhere in `unit_b`'s whole chromosome (FastK profile against `unit_b`'s
+up anywhere in `unit_b`'s whole chromosome (mmkt windows against `unit_b`'s
 k-mer table, `--window-k`), so no alignment or shared coordinates are needed:
 - `kmers_a`: valid k-mer positions in the window (assembly gaps excluded).
 - `shared`: how many of them occur anywhere in `unit_b`.
 - `containment` = `shared`/`kmers_a`; `distance` = -ln(`containment`)/k
-  (Mash-style; 1.0 when nothing is shared).
+  (plain containment distance, not the Mash correction of `matrix/`; 1.0 when
+  nothing is shared).
 
 Rows are directional: A→B and B→A are separate tracks along each copy.
 Window distances run lower than `matrix/`'s whole-chromosome `distance`
@@ -166,8 +170,8 @@ out of register after the first indel or gap larger than a window: a pair
 windows. Outputs with a `jaccard_distance` column are from that version and
 should be re-run.
 
-Memory: FastK's profile holds the other copy's table, ~14 bytes per bp of
-the longest chromosome per thread (the stage logs its estimated peak).
+Memory: each thread holds the other copy's k-mer table (the stage logs an
+estimated peak of about 14 bytes per bp of the longest chromosome per thread).
 
 **`windowed_genome_overview.png`**: small-multiples of every chromosome's
 track on one page, x-axis normalized to % of chromosome length so different
@@ -175,7 +179,7 @@ lengths are comparable.
 
 **`windowed_chrNN_heatmap.png`** (one per chromosome) and
 **`windowed_genome_overview_heatmap.png`**: the same per-window
-`jaccard_distance` data as a heatmap instead of a line plot — one row per
+`distance` data as a heatmap instead of a line plot — one row per
 haplotype-copy pair, one column per window, color = distance (viridis,
 2nd–98th percentile contrast-stretched, matching `matrix/`'s heatmaps). More
 readable than the line-plot version once a chromosome has more than two or
@@ -219,15 +223,20 @@ genome-wide test when it finds more pairs. `dmRanRepe1`, `lpTriTurg1` and
 homeology map scores each window only against the other set.
 
 **`homeolog_pairs.tsv`**: candidate retained-duplicate chromosome pairs from
-an ancestral whole-genome duplication, found by testing every
-cross-chromosome-number pair's distance against the empirical background of
-*all* cross-chromosome-number distances (`z_score`, one-sided lower-tail
-test against a sigma-clipped normal fit to that background), then
-Benjamini-Hochberg FDR correction (`q_value`, default threshold 0.05, `--fdr-alpha` to
-change it) across every candidate tested simultaneously, then a greedy 1:1
-match (each chromosome gets at most one ancestral partner). With an accepted
-subgenome partition (`pair_test = cross_subgenome` in
-`subgenome_partition.tsv`), the background is the cross-set pairs instead.
+an ancestral whole-genome duplication. Every cross-chromosome-number pair's
+*size-adjusted* distance is tested against the background of all such
+distances: mean and SD, re-estimated up to three times after dropping pairs
+more than 2 SD *below* the mean (only the low side is clipped), give a
+one-sided lower-tail `z_score`; Benjamini-Hochberg FDR correction gives
+`q_value` (threshold 0.05, `--fdr-alpha`). Pairs are then matched greedily 1:1
+by distance (each chromosome gets at most one ancestral partner), and a pair is
+accepted when q ≤ 0.05 and its distance is at least `--min-effect` (2%) below
+the median pair distance. With an accepted subgenome partition
+(`pair_test = cross_subgenome` in `subgenome_partition.tsv`), the cross-set
+pairs are tested on set-adjusted distances and that result is kept when it
+accepts more pairs. `mean_distance` is the *raw* distance (mean over all copy
+combinations), not the adjusted value that was tested; that is in
+`homeolog_candidates_ranked.tsv`.
 
 **Read `z_score` alongside `p_value`/`q_value`, not instead of them**: once
 `|z|` gets much past ~9, `p`/`q` underflow to exactly `0.0` in float64 and
@@ -370,6 +379,10 @@ blocks add up to ≥ 2 Mb join the whole-chromosome pairs for the windowed
 tracks, so residual tetrasomy and homeologous exchange are tested per block
 pair.
 
+The map runs only when the mapped haplotype has more than 3 chromosomes, and it
+is the only stage that leaves out repeat k-mers (those occurring more than
+`--map-max-count`, 3, times in a chromosome); every other stage keeps them.
+
 Sensitivity: exact k-mer matching sees homeology up to roughly 8–10%
 divergence. Glechoma (homeologs 0.042) has 78% of its genome in blocks; the
 ~90-My-old salmonid duplication only 6–10% (its least-diverged regions; 1 Mb
@@ -434,7 +447,9 @@ before the 2x test (`--marker-rule floor`, kept to reproduce those outputs), so 
 k-mer at 150 in one copy and 99 in the other was a marker; 13-92% of a species'
 markers were such floor artefacts, and dropping them cut the marker fraction between
 homologous copies by about 40% while keeping most of it between homeologs
-(`dev/te_marker_rules/`).
+(`dev/te_marker_rules/`). The worked counts and fractions below were measured
+with the floor rule, so under the default rule the values between homologous
+copies run lower.
 
 **`te_markers_<a>x<b>.tsv`**: every differential marker k-mer for that pair
 — `kmer, count_a, count_b, assigned` (`a` or `b`, whichever side it's
@@ -666,7 +681,8 @@ length difference between homeologs.
 
 **`summary.tsv`**: one row per number of clusters tried (k = 2..4); `chosen`
 marks the smallest k whose consistent fraction is >= 0.9 of the best.
-`consistent_frac`, `null_mean`/`null_max`/`p` (200 shuffles),
+`consistent_frac`, `null_mean`/`null_max`/`p` (`--null`, 1,000 shuffles; 200 in
+the Python version, whose random numbers differ),
 `cluster_sizes`, `clusters_follow_hap_files` (each cluster one haplotype file:
 a phasing artefact warning), `chroms_agreeing_with_distance` (sets whose TE
 split matches the split by whole-chromosome distance), the length check,
@@ -680,7 +696,7 @@ see below), and `call`, decided in this order:
 | `none_too_few_sets` | fewer than 5 sets can be checked against distance |
 | `none_disagrees_with_distance` | the TE split matches distance on < 2/3 of them |
 | `none_haplotype_incoherent` | > 25% of haplotype pairs (>= 5 pairs) in different clusters (`--hap-split-max`, `--min-hap-pairs`) |
-| `none_length_confounded` | one cluster takes the shorter homeolog in >= 80% of split sets (median ratio >= 1.5), and the blocks-only run does not hold up |
+| `none_length_confounded` | one cluster takes the shorter homeolog in >= 80% of split sets (median ratio >= 1.5), and the blocks-only run does not hold up (the blocks run needs the homeology map, `--with-windowed-homeologs` or `--full`; with `--with-te` alone a length-confounded call stays) |
 | `subgenome_specific_repeats` | otherwise |
 
 The haplotype guard: the two haplotypes of a chromosome come from one progenitor, so
@@ -711,8 +727,8 @@ from the copies they paint, so this is not leave-one-out). **`rates.tsv`**:
 marker density of each cluster's markers inside each cluster's copies (per Mb).
 **`phi.tsv`**: the copy-by-copy correlation the clusters come from.
 **`distance_agreement.tsv`**, **`length_check.tsv`**, **`per_set.tsv`**,
-**`sets.tsv`**: diagnostics. `counts_k15_h20.npz` caches the k-mer counts
-(large; not needed to read the results).
+**`sets.tsv`**: diagnostics. (The Python version also cached the k-mer counts
+in `counts_k15_h20.npz`; the Rust version writes no cache.)
 
 ## `rediploidization/` — fusions, lineage structure, rediploidization state
 
@@ -728,7 +744,8 @@ scaffold are tested:
   length of its same-chromosome siblings (e.g. `SchCurv1`'s 69.5 Mb `HAP3_chr19`
   vs 38-40 Mb siblings). Uses the matrix stage's shared-k-mer counts.
 - `unplaced_scaffold`: a sequence in `unplaced.tsv` that matched no chromosome
-  number but is >= `--orphan-min-frac` (0.5) x the median chromosome length
+  number but is at least the larger of `--orphan-min-frac` (0.5) x the median
+  chromosome length and `--min-len`
   (e.g. `SchYoun1`'s `Sy_Chr04_15_M2`). New k-mer table, intersected with
   every placed copy. Results are cached in `orphan_containment.tsv`.
 
@@ -1025,9 +1042,11 @@ quote the unscaffolded haplotype's coordinates.
 **Caveats.** Every state is a descriptive reading of one individual's
 assemblies, not a measurement of inheritance mode (that needs segregation
 data). The thresholds are provisional, tuned on the snow carp anchors
-(`SchCurv1`: chr19+22 fusion, chr17 regional split, the rest tetrasomic-like),
-and are all CLI flags. Simulated test genomes (ROADMAP Phase 1.6) are the
-planned calibration.
+(`SchCurv1`: chr19+22 fusion, chr17 regional split, the rest tetrasomic-like).
+The thresholds are CLI flags; the residual-tetrasomy null's 200 permutations and
+the seeds of every permutation null are fixed in the code, so runs are
+reproducible. `ploidyspec simulate` genomes check the states end to end
+(`tests/end_to_end.rs`).
 
 ## `structure/` — genome-wide partitions and pair synchrony
 
@@ -1090,4 +1109,5 @@ Supplementary (`supplementary/`):
   one-haplotype assemblies). No significant partition counts as z = 0, and a
   genome with nothing assessable as 0 resolved and 0 tetrasomic.
 
-`--categories` only colours the plot.
+`ploidyspec panel` accepts `--categories` but does not use it: give it to
+`ploidyspec-plots --panel`, which draws the PCA and colours it by category.

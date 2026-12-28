@@ -54,10 +54,13 @@ describes every file and column.
   contrast that `rediploidization` uses and the auto/allo index. Then the
   subgenome-specific repeat test: do the same repeat k-mers mark one group of copies
   across chromosome numbers, beyond a shuffle null? It gives the summary's TE answer and
-  a painting of each copy, and works with two copies per chromosome number. The method
+  a painting of each copy (500 kb windows assigned to a cluster by the Poisson likelihood
+  of its markers; `--no-paint` skips it), and works with two copies per chromosome
+  number. The method
   follows Jaron and Cerca's k-mer approach to separating subgenomes (link in the README).
-- **te --paint** (`--with-te-paint`; not part of `--full`): paints windows along each
-  copy by which of its pair's markers they match, the most expensive step (about 8 h for
+- **te --paint** (`--with-te-paint`; not part of `--full`): a second, pairwise painting.
+  Each copy's 250 kb windows are labelled by which side of its pair's markers they hold
+  (twofold rule), the most expensive step (about 8 h for
   wheat's large chromosomes). It separates subgenomes window by window only where their
   repeats differ strongly (durum wheat A against B: 87% of windows on their own side,
   0.3% on the other). Elsewhere the labels mostly follow which copy has more repeat

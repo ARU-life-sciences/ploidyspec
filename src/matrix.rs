@@ -1,5 +1,6 @@
 //! `matrix`: all-vs-all whole-chromosome k-mer distances across the k sweep, a
-//! Mash-corrected consensus per pair, and the matrix/ tables. A port of
+//! per pair the Mash distance at the largest k above the chance floor, and the
+//! matrix/ tables. A port of
 //! ploidyspec/whole_matrix.py with mmkt's `shared` (one pass over all tables per
 //! k, as the Python version does when mmkt is on PATH). Figures are drawn by the
 //! Python version for now (decision 3 of the Rust scope).
