@@ -19,20 +19,14 @@ jobs:
       - run: cargo build --release --locked && ./target/release/ploidyspec --version && ./target/release/ploidyspec check
 
   end-to-end:
-    # the end-to-end truth tests on the Rust binary: simulated genomes with a known
-    # answer from the archived Python version's simulate, figures by ploidyspec-plots
+    # the end-to-end truth tests (tests/end_to_end.rs): `ploidyspec simulate` genomes with
+    # a known answer, the whole pipeline on each, the answer recovered; release build,
+    # no Python and no figures
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: cargo build --release --locked
-      - run: pip install ./plots ./archive/python
-      - run: >-
-          PLOIDYSPEC_E2E=1 PLOIDYSPEC_BIN=$PWD/target/release/ploidyspec MPLCONFIGDIR=$RUNNER_TEMP
-          python -m unittest discover -s archive/python/tests -p test_end_to_end.py -v
+      - run: cargo test --release --locked --test end_to_end -- --ignored --test-threads 1
 
   plots:
     # ploidyspec-plots, the figures

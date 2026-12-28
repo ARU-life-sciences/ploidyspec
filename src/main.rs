@@ -20,6 +20,7 @@ mod report;
 mod redip_lineages;
 mod rediploidization;
 mod residual;
+mod simulate;
 mod structure;
 mod summary;
 mod subgenome_report;
@@ -120,6 +121,27 @@ enum Stage {
         /// species results directory
         #[arg(long)]
         outdir: PathBuf,
+    },
+    /// simulated genomes with a known answer (one FASTA per haplotype, manifest.tsv and
+    /// truth.tsv per scenario), for the end-to-end tests and for trying the tool
+    Simulate {
+        /// a scenario (diploid, autotetraploid, autotetraploid_2hap, allotetraploid,
+        /// rediploidized, mislabelled, residual_tetrasomy, allotriploid_one_file,
+        /// segmental_homeology, segmental_shared_te, autotetraploid_ibd) or all
+        #[arg(long, default_value = "all")]
+        scenario: String,
+        /// one subdirectory per scenario
+        #[arg(long)]
+        outdir: PathBuf,
+        /// seed of the generator (scenario i of `all` uses seed + i)
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// chromosomes per genome (allotetraploid and the two-haplotype scenarios have 2x this)
+        #[arg(long, default_value_t = 8)]
+        n_chrom: usize,
+        /// chromosome length in bp, before the inserted repeats
+        #[arg(long, default_value_t = 1_500_000)]
+        chrom_len: usize,
     },
     /// (testing) chrom-label reconciliation alone: OUTDIR/sequences.tsv against a
     /// distance matrix (one row per line, tab-separated, full precision)
@@ -598,6 +620,10 @@ fn main() -> Result<()> {
         Stage::Te(a) => te_stage(&a.common, a.paint)?,
         Stage::WindowedHomeologs(c) => windowed_homeologs_stage(&c)?,
         Stage::Structure { outdir } => structure::structure(&outdir)?,
+        Stage::Simulate { scenario, outdir, seed, n_chrom, chrom_len } => {
+            let p = simulate::Params { n_chrom, chrom_len, ..simulate::Params::default() };
+            simulate::simulate(&scenario, &outdir, seed, &p)?;
+        }
         Stage::Reconcile { outdir, distance } => {
             let seq_tsv = outdir.join("sequences.tsv");
             let mut units = kmers::load_sequences(&seq_tsv)?;
