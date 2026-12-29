@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **ploidyspec-plots no longer stops at an old windowed table.** A homeolog track table from
+  before 2026-10-07 (`jaccard_distance`, equal coordinates) raised KeyError 'containment', so
+  no figure after it was drawn (fusion profiles, TE paintings). Such a table is now skipped with
+  a log line and the other figures are drawn.
 - **Documentation matches the code.** OUTPUTS.md, docs/stages.md and two help strings
   described some stages as they used to work. Corrected: the whole-chromosome distance
   is taken at one k (the largest above the chance floor), not a consensus over k; the

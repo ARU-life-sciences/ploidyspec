@@ -123,6 +123,12 @@ def windowed_plots(outdir):
         rows = _read(os.path.join(d, tsv))
         if not rows:
             continue
+        if "distance" not in rows[0]:
+            # tables from before the position-free rewrite (2026-10-07) carry a symmetric
+            # jaccard_distance at equal coordinates (OUTPUTS.md: re-run them); the stages
+            # still read them, but their figures are not redrawn from them
+            log(f"plots: {sub}/{tsv} is in the pre-2026-10 format (jaccard_distance); its figures are skipped")
+            continue
         rows_by_label = defaultdict(list)
         for r in rows:
             for k in ("win_start", "win_end", "chrom_a", "chrom_b", "kmers_a", "shared"):

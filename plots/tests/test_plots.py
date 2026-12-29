@@ -86,6 +86,21 @@ class TestPlots(unittest.TestCase):
             with open(os.path.join(a, p), "rb") as f, open(os.path.join(b, p), "rb") as g:
                 self.assertEqual(f.read(), g.read(), p)
 
+    def test_old_format_windowed_table_skipped(self):
+        # ddHypPerf1, drIngLaur1, drUrtDioi1, lpTriTurg1_B: homeolog tracks from before
+        # 2026-10-07 (jaccard_distance) stopped every figure after them; now they are
+        # skipped and the rest is drawn
+        d = os.path.join(self.tmp, "sp")
+        make_species(d)
+        write_tsv(os.path.join(d, "homeologs", "windowed_homeologs_all.tsv"),
+                  ["group", "win_start", "win_end", "unit_a", "unit_b", "hap_a", "hap_b", "chrom_a", "chrom_b",
+                   "kmers_a", "kmers_b", "shared", "union", "jaccard_distance"],
+                  [["chr01xchr02", 1, 250_000, "HAP1_chr01", "HAP1_chr02", "HAP1", "HAP1", 1, 2,
+                    1000, 1000, 500, 1500, "0.666667"]])
+        drawn = species_plots(d)
+        self.assertIn("windowed/windowed_genome_overview.png", drawn)
+        self.assertFalse(any(p.startswith("homeologs/windowed_") for p in drawn))
+
     def test_nothing_to_draw(self):
         os.makedirs(os.path.join(self.tmp, "empty"))
         self.assertEqual(species_plots(os.path.join(self.tmp, "empty")), [])
