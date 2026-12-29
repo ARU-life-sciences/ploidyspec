@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The guide (`docs/guide/ploidyspec_guide.pdf`) rebuilt for 0.5.0 and linked from the
+  README.** It describes the Rust binary and mmkt instead of FastK and samtools, and adds the
+  identity-by-descent mask, the homeology map's repeat cap and the subgenome-repeat test with
+  its haplotype guard. Its figures are drawn from simulated genomes with a known answer
+  (`docs/guide/make_figures.sh`). It covers the method, the outputs and the plots; the
+  species chapter, walkthroughs and literature chapter are no longer part of it.
 - **ploidyspec-plots no longer stops at an old windowed table.** A homeolog track table from
   before 2026-10-07 (`jaccard_distance`, equal coordinates) raised KeyError 'containment', so
   no figure after it was drawn (fusion profiles, TE paintings). Such a table is now skipped with

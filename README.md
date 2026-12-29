@@ -106,6 +106,10 @@ version's file for file on 11 simulated genomes and six panel species
 
 ## More
 
+- **The guide:** [docs/guide/ploidyspec_guide.pdf](docs/guide/ploidyspec_guide.pdf) explains
+  the background, every stage's algorithm, every output file and every diagnostic plot
+  (drawn from simulated genomes). [docs/stages.md](docs/stages.md) and
+  [OUTPUTS.md](OUTPUTS.md) are the short versions.
 - **Tests:** `cargo test` runs the unit tests in seconds.
   `cargo test --release --test end_to_end -- --ignored --test-threads 1` simulates every
   scenario, runs the whole pipeline on each and checks it recovers the truth (about 3

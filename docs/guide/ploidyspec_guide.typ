@@ -1,6 +1,6 @@
-// ploidyspec guide: the method, the tool, every output and plot, and every species
+// ploidyspec guide: the method, the tool, every output and diagnostic plot
 // Build (from the repository root):
-//   python3 docs/guide/make_guide_species.py
+//   bash docs/guide/make_figures.sh     # only to redraw fig/sim_* from simulated genomes
 //   typst compile --root . docs/guide/ploidyspec_guide.typ
 
 #import "guide_lib.typ": *
@@ -12,7 +12,7 @@
   header: context {
     if counter(page).get().first() > 1 [
       #set text(8pt, fill: grey)
-      ploidyspec guide #h(1fr) October 2026
+      ploidyspec guide #h(1fr) ploidyspec 0.5.0 · December 2026
     ]
   },
   footer: context {
@@ -74,21 +74,19 @@
 #v(0.8cm)
 #line(length: 100%, stroke: 1pt + accent)
 #v(0.5cm)
-#text(11pt)[The method, the tool, every output and diagnostic plot, \ worked examples, and a summary of every species run so far]
+#text(11pt)[The method, the tool, and every output and diagnostic plot]
 #v(2cm)
 #grid(columns: (1fr, 1fr), gutter: 0.8cm,
   note(title: "What this is")[
-    One place to understand the whole project: why it exists (Chapters 1–3),
+    One place to understand the whole tool: why it exists (Chapters 1–3),
     how to run it (4), how each number is computed (5–6), what every output
-    file and plot means (7–8), four walkthroughs on real species (9), how it
-    was validated and corrected (10–11), how to interpret a result (12),
-    what it says about each of the 59 assemblies (13), and how it stands
-    against the literature (14).
+    file and plot means (7–8), how it is tested (9), and how to interpret a
+    result (10).
   ],
   note(title: "Status")[
-    Reflects the code and results of 12 October 2026, after the panel was
-    re-run with every correction in Chapter 11. Generated parts (Chapter 13)
-    are rebuilt from the result files by `docs/guide/make_guide_species.py`.
+    Reflects ploidyspec 0.5.0 (December 2026). The figures are drawn from
+    genomes made by `ploidyspec simulate`, with a known answer
+    (`docs/guide/make_figures.sh`).
   ],
 )
 
@@ -112,7 +110,7 @@ a confidence:
    in one file is split out), then looks for chromosome numbers that are
    themselves duplicated: homeolog pairs, genome partitions, and blocks of
    segmental homeology.],
-  [Sections 6.3–6.7, 12],
+  [Sections 6.3–6.7, 10],
   [*2. Auto-like or allo-like?*],
   [Whether the copies of each chromosome are interchangeable or fall into
    lineages that do not mix, consistently across chromosomes; for two-haplotype
@@ -132,8 +130,8 @@ a confidence:
 
 It does this from DNA sequence alone: no gene annotation, no reference
 genome, no read data, no alignment. The core measurement is k-mer distance
-between chromosome copies, whole and in windows. Chapter 14 compares this with
-published methods and checks the panel's conclusions against the literature.
+between chromosome copies, whole and in windows. Section 2.7 compares this with
+published methods.
 
 #caution(title: "The one thing to remember")[
   Sequence from a single individual shows how its chromosome copies relate
@@ -147,10 +145,8 @@ published methods and checks the panel's conclusions against the literature.
 
 = Background: why this question, why now
 
-This chapter summarizes the literature the method rests on. Chapter 14 goes
-further: it sets ploidyspec beside every comparable method, checks our
-conclusions against the published record, and lists what the literature changed
-in the tool. All works are listed in Appendix C.
+This chapter summarizes the literature the method rests on; Section 2.7 sets
+ploidyspec beside the other methods. All works are listed in Appendix C.
 
 == Polyploidy is common, and its categories are blurry
 
@@ -196,7 +192,7 @@ divergence, and structural variation, ideally from haplotype-resolved genomes.
 Phased genomes are what now make these questions answerable: which part of the
 genome came from which lineage, and whether the lineages have mixed
 @Thomas2026-kv. ploidyspec measures several of these axes directly
-(Section 12.4).
+(Section 10.4).
 
 == Meiosis decides what the sequence records
 
@@ -272,9 +268,7 @@ autotetraploid @Yu2023-rd; #tc(<Li2021-dp>) review the patterns in plants.
 
 This is the pattern ploidyspec was built to read: per chromosome, and
 along each chromosome, whether the copies still behave as one pool or have
-separated. The snow carp genomes are part of our panel, and we recover
-their fusions and their wave order without being told where to look
-(Section 9.2); three salmonids are in the panel too (Sections 9.4, 14.4).
+separated.
 
 == Homoeologous exchange blurs things from the other side
 
@@ -319,14 +313,12 @@ TE-signature subgenome phasing @Gordon2019-in @Session2023-vh @Jia2022-bo, and
 subgenome-specific TE content is used to support allopolyploid origins in new
 assemblies @Song2024-am @Robbins2026-qo @Nieuwenhuis2024-hf.
 
-Two consequences for ploidyspec. In durum wheat our subgenome partition
-recovers the A and B subgenomes exactly from the same signal those methods
-use, and every chromosome is closer to the others of its own subgenome than
-to its homeolog. Homeolog pairs therefore only stand out against the
-cross-subgenome background, where all seven A–B pairs are found
-(Section 6.4). And shared satellites
-masquerade as near-identical sequence: Glechoma's apparent residual
-tetrasomy was a centromeric satellite (Section 6.10).
+Two consequences for ploidyspec. Because each subgenome carries its own
+repeats, a chromosome can be closer to the others of its own subgenome than to
+its homeolog, and homeolog pairs then stand out only against the
+cross-subgenome background (Section 6.4). And shared satellites masquerade as
+near-identical sequence: a centromeric satellite inherited by two homeologs
+reads as residual tetrasomy unless it is screened out (Section 6.10).
 
 == Divergence records isolation, not duplication
 
@@ -396,7 +388,7 @@ ploidyspec sits between these. It uses chromosome-scale, haplotype-resolved
 assemblies of one individual, as produced at scale by the Darwin Tree of
 Life project, and reads structure chromosome by chromosome and along
 chromosomes, without annotation. It complements gene-based methods rather
-than replacing them. Section 14.1 sets them side by side.
+than replacing them.
 
 == Haplotype-resolved assemblies make this possible
 
@@ -412,8 +404,7 @@ aims to sequence all eukaryotes @Exposito-Alonso2020-qh and has set standards
 for phased reference assemblies @Howe2026-nw. ploidyspec is designed for
 exactly this stream of assemblies, and treats the assembly as part of the
 measurement: reference-guided scaffolding @Alonge2019-fr can place a contig on
-the wrong homeolog, which is how masu's first residual-tetrasomy signal arose
-(Section 9.4).
+the wrong homeolog, which then reads as exchange or residual tetrasomy.
 
 == What we are trying to achieve
 
@@ -547,22 +538,19 @@ Four limits shape every answer the tool gives.
   tetrasomy all copies are close to each other; in an exchange one copy carries
   its homeolog's sequence and is far from its own homolog. ploidyspec now
   tests both (Section 6.10) because the first version confused them.
-+ *k-mers see homeology only up to about 8–10% divergence.* Glechoma's
-  homeologs (0.042 apart) are mapped over 79% of the genome; the ~90-My-old
-  salmonid duplication over 16–30%, and Cerastium's homeologs (~0.08 apart)
-  are found by the whole-chromosome test but not by the window map. In durum
-  wheat, whose genome is mostly fast-turning-over transposons, the seven A–B
-  pairs (0.080–0.082 apart) are found only at whole-chromosome scale, and
-  only against the cross-subgenome background; the window map finds no
-  blocks.
++ *k-mers see homeology only up to about 8–10% divergence.* Homeologs a few
+  percent apart are mapped along most of their length. Towards 8–10% the window
+  map loses them first, while the whole-chromosome test, which pools every
+  k-mer of both chromosomes, can still find the pair; in a genome made mostly
+  of fast-turning-over transposons it may find it only against the
+  cross-subgenome background. Older duplications fade below detection.
   "Not detected" never means "not there".
 
 #caution(title: "Assembly artefacts look like biology")[
   Missing sequence reads as divergence; a contig placed on the wrong homeolog
   reads as exchange or residual tetrasomy; one haplotype file numbering its
   chromosomes differently reads as a broken genome. Much of this guide's
-  algorithmic detail is about guarding against these. The masu walkthrough
-  (Section 9.4) shows what happens when a guard is missing.
+  algorithmic detail is about guarding against these.
 ]
 
 == How the four answers are built
@@ -573,7 +561,7 @@ Four limits shape every answer the tool gives.
     table.header([*Question*], [*Built from*]),
     [Ploidy], [copies per number (assembly) × duplicated sets (homeolog pairs, genome partition, or homeology map), with odd copy numbers flagged],
     [Origin-like structure], [per-chromosome states; for two-copy genomes the pooled homeolog pairs, residual tetrasomy (≥ 2 pairs) and the partition; one-copy-apart patterns],
-    [TE markers], [the within-genome contrast `te_split`, never the absolute fraction],
+    [TE markers], [the within-genome contrast `te_contrast`, or the subgenome-repeat call, never the absolute fraction],
     [Rediploidization], [fusions; mixtures of states; regional splits; residual tetrasomy; exchange; rearrangements and block-divergence spread from the map; pair synchrony],
   ),
   caption: [Section 6.11 gives the full decision logic.],
@@ -614,22 +602,24 @@ chromosomes.
 == Installing and running
 
 ```
-cargo install ploidyspec          # or a release binary, or bioconda
-pip install ./plots               # the figures (ploidyspec-plots)
+cargo install ploidyspec          # or a release binary (GitHub releases page)
+pip install ./plots               # the figures (ploidyspec-plots), from a clone
+ploidyspec check                  # can the figures be drawn?
 ploidyspec all --manifest manifests/sp.tsv --outdir results/sp --threads 8
-ploidyspec all ... --with-te --with-windowed-homeologs   # optional stages
+ploidyspec all ... --full         # adds windowed-homeologs and te
 ploidyspec panel --results results --outdir meta                 # many species
 ```
 
-The only external tools are `samtools` and FastK (`FastK`, `Logex`,
-`Histex`, `Tabex`, `Profex`). Every stage can be run on its own, and each
-skips work already done, so an interrupted run resumes. `report.html` in
-the output directory collects tables and plots from whatever has run.
+`ploidyspec` reads the FASTAs and counts k-mers itself (with mmkt) and needs
+nothing else at run time; `ploidyspec-plots` needs Python with numpy and
+matplotlib. Every stage can be run on its own, and each skips work already
+done, so an interrupted run resumes. `report.html` in the output directory
+collects tables and plots from whatever has run.
 
-*Resources.* Memory scales with the longest chromosome, not with genome
-size: about 40 MB per Mb for the matrix stage, and about 14 bytes per base
-of the longest chromosome per thread for the windowed stage. Runtime on our
-panel was 0.2-13 hours per species. k-mer tables dominate disk use;
+*Resources.* Memory scales with the longest chromosome, not with genome size;
+the README's Performance section gives measured times. The simulated genomes
+of Chapter 8 (160–320 Mb in 10 Mb chromosomes) took 3–7 minutes each on 4
+threads with `--full`, at most 1.7 GB. k-mer tables dominate disk use;
 `--cleanup` removes them and keeps every result.
 
 == The pipeline
@@ -640,7 +630,7 @@ panel was 0.2-13 hours per species. k-mer tables dominate disk use;
     gutter: 4pt,
     stage("1 prepare")[manifest → chromosome copies (units); naming or automatic numbering],
     arrow,
-    stage("2 kmers")[FastK table per unit at each k],
+    stage("2 kmers")[k-mer table per unit at each k (mmkt)],
     arrow,
     stage("3 matrix")[all-vs-all distances; renumbering and extra-set check],
     arrow,
@@ -665,7 +655,7 @@ panel was 0.2-13 hours per species. k-mer tables dominate disk use;
   ),
   caption: [`ploidyspec all` runs these in order. Stage 6 runs with
   `--with-windowed-homeologs` (recommended), te with
-  `--with-te`. Each stage reads only files written by earlier stages,
+  `--with-te`; `--full` turns on both. Each stage reads only files written by earlier stages,
   so any stage can be re-run on its own.],
 )
 
@@ -688,10 +678,12 @@ bases). There is no alignment, no annotation and no reference genome.
 
 == k-mer tables
 
-FastK (Myers) counts every canonical k-mer of a sequence (a k-mer and its
-reverse complement count as one) into a sorted table. `kmers` builds one table
-per unit and per k; `Logex` intersects two tables; `Histex` counts distinct
-k-mers; `Profex` reads a per-position profile (below).
+mmkt counts every canonical k-mer of a sequence (a k-mer and its reverse
+complement count as one) into a sorted table, in FastK's table format. `kmers`
+builds one table per unit and per k. The matrix stage counts the k-mers every
+pair of tables shares in one pass over all of them (`mmkt shared`); the
+windowed stages look up each window's k-mers in other copies' tables
+(`mmkt windows`, below). All of it runs inside the `ploidyspec` binary.
 
 == Whole-chromosome distance: Mash with a noise floor
 
@@ -705,8 +697,8 @@ k-mers; `Profex` reads a per-position profile (below).
   + Report $d$ at the *largest usable k* (most specific). If no k is usable,
     the pair is `resolution_limited` and reported without a distance.
 ]
-On every one of the 53,309 chromosome pairs of the first panel, k = 23 was
-usable, so k = 23 is the working scale. Typical values: alleles 0.0001–0.04,
+On chromosome-scale sequences k = 23 is usable for practically every pair,
+so k = 23 is the working scale. Typical values: alleles 0.0001–0.04,
 homeologs 0.04–0.10, unrelated chromosomes 0.07–0.16.
 
 == Window distance: containment
@@ -720,19 +712,16 @@ same coordinate.
 == Position-free windows
 
 #algo("windowed track of copy A against copy B")[
-  + Profile A's whole sequence against B's k-mer table (`FastK -p:B`): for every
-    k-mer position of A, 1 if its k-mer is in B.
-  + Profile A against its *own* table: the valid positions (Ns and gaps drop out
-    of the denominator instead of reading as divergence).
-  + `Profex -z` streams runs of present positions; an awk program sums them into
-    fixed bins of gcd(window, step) positions, so the per-position profile never
-    reaches Python.
-  + Sum bins into windows (default 250 kb, step = window) along A's own
-    coordinates; $c$ = present / valid; $d = -ln(c) \/ k$.
+  + Tile A along its own coordinates in windows (default 250 kb, step =
+    window).
+  + In one pass over A (`mmkt windows`), look up each window's k-mer positions
+    in A's *own* table, which gives the valid positions (Ns and gaps drop out of
+    the denominator instead of reading as divergence), and in the table of
+    every copy A is compared with.
+  + Per window and copy: $c$ = present / valid; $d = -ln(c) \/ k$.
 ]
 This replaced comparing windows at equal coordinates, which fell out of
-register after the first indel larger than a window (the guide's Section 12.1).
-Memory is about 14 bytes per base of B per concurrent profile.
+register after the first indel larger than a window.
 
 == Statistical tools used repeatedly
 
@@ -759,8 +748,9 @@ Memory is about 14 bytes per base of B per concurrent profile.
 #algo("prepare")[
   + Read the manifest: FASTA path and haplotype label (`AUTO` = read the
     haplotype from headers with `--hap-regex`).
-  + Index each FASTA (`samtools faidx`; plain gzip must be recompressed with
-    bgzip). Sequences shorter than `--min-len` (1 Mb) go to `unplaced.tsv`.
+  + Read each FASTA (plain, gzip, BGZF or zstd) once for its sequence names and
+    lengths; a duplicate name is an error. Sequences shorter than `--min-len`
+    (1 Mb) go to `unplaced.tsv`.
   + Unlocalised sequences (`unloc`, `_random`) are excluded: NCBI names them
     "chromosome N" too, which would give two units the same number.
   + Chromosome number from the header (`chromosome: N`, `SUPER_N`, or
@@ -776,7 +766,7 @@ Memory is about 14 bytes per base of B per concurrent profile.
 
 == kmers
 
-Extracts each unit to `chroms/` and builds its FastK table per k
+Extracts each unit to `chroms/` and counts its k-mer table per k with mmkt
 (`ktabs_kNN/`). Each table records its source file, size and modification
 time, and the sequence name and length; any change rebuilds it (a re-run on a
 renumbered assembly once silently reused old sequences).
@@ -795,24 +785,23 @@ disk, so all later stages see the corrected numbers.
   + For each other unit: distance to its declared number's reference copies vs
     to the best other number. Ratio ≥ 1.5 makes it a candidate.
   + Match the file's units one-to-one to reference numbers, closest first
-    (two units cannot claim one number; `ddLepDrab1` HAP4 needed this).
+    (two units cannot claim one number).
   + Apply a move when the matched number is ≥ 3× closer than the declared one;
-    a mutual swap needs only ≥ 2× on both sides (`ddHesMatr1`, 3.1× and 2.3×).
+    a mutual swap needs only ≥ 2× on both sides.
   + A move into a slot whose occupant stays would duplicate a unit name. If the
     occupant is no closer to its own label than to the slot the matching gave
     it, it is *displaced* there (the label had no support). If the move vacates
     the occupant's matched slot, costs it ≤ 5% and improves the two units'
     summed distance ≥ 1.5×, the pair is *swapped* (evidence on one side only:
-    `lpElePalu1` HAP2 chr12 is 3.2× closer to chr11 while HAP2 chr11 is tied).
+    one unit is clearly closer to the other's number, while the other is
+    tied).
     Otherwise the whole file's batch is rejected as `ambiguous`, never partly
     applied.
 ]
-The displacement rule was added for the European whitefish (`fCorLav1`): its
-HAP2 numbering differs from HAP1 on 30 of 40 chromosomes in long cycles (7 → 9
-→ 10 → 11 → 13 → 12 → 7, at 10–32× evidence), but HAP2 chr33 has no allele in
-HAP1 at all (0.11–0.12 to everything), stayed put, blocked the cycle through
-chr33 and the whole correction was rejected. With displacement, 30 corrections
-plus 1 displacement apply cleanly.
+The displacement rule is for files whose numbering differs from the
+reference in long cycles (7 → 9 → 10 → … → 7). If one unit in a cycle has no
+allele in the reference file at all, it stays put and blocks the cycle, and
+without displacement the whole correction is rejected.
 
 #algo("extra chromosome set in one haplotype (odd ploidy)")[
   + Private numbers: numbers present in one haplotype only.
@@ -824,10 +813,10 @@ plus 1 displacement apply cleanly.
     extra set: they become a new haplotype (`HAP1` → `HAP1B`) carrying the
     matched numbers (`status = extra_set`).
 ]
-The weevil `icStrMela3` (Section 9.3) is the case: HAP1 holds A as chr1–10 and
-B as chr11–20; each B chromosome is 0.047–0.066 from one A number against a
-median 0.093–0.099 to the rest (1.5–2.4×). A single private chromosome (the
-Monacha fusion leftover) is never a set.
+The case is an AAB triploid assembled in two files, one holding A as
+chr1–10 and B as chr11–20: each B chromosome is clearly closer to one A number
+than to the rest (simulated in `allotriploid_one_file`). A single private
+chromosome, such as a fusion leftover, is never a set.
 
 == homeologs: whole-chromosome pairs
 
@@ -856,33 +845,19 @@ Monacha fusion leftover) is never a set.
     only if it finds more pairs (`pair_test` in `subgenome_partition.tsv`).
 ]
 The size adjustment exists because whole-chromosome distance depends on the
-chromosomes' sizes: it correlates 0.8 with the size difference in Cerastium
-and in the diploid _Malva_. Without it, clustering sorted chromosomes into
-large and small; adjusted, Cerastium resolves into 18 pairs.
+chromosomes' sizes and on their size difference. Without it, clustering can
+sort chromosomes into large and small instead of into homeolog pairs.
 
 But the size adjustment alone also removed real subgenomes. In an
 allopolyploid each subgenome carries its own repeats, so non-homologous
-chromosomes of one subgenome can be closer than homeologs across them
-(@fig-ranunculus). Tested against every other pair in the genome, the
+chromosomes of one subgenome can be closer than homeologs across them. Tested against every other pair in the genome, the
 homeologs then do not stand out. When one subgenome is also larger, the size
-regression absorbs the split. _Ranunculus repens_ (2 × 16, 4x on x = 8
-@Karbstein2025-ou) is the case: A (chr01–08, 4.7 Gb) and B (chr09–16, 3.8 Gb),
-within-set distances 0.064–0.068, homeologs 0.070–0.073, other A–B pairs
-0.078–0.081. The genome-wide test found no pair. The subgenome partition
-(z = 109) and the cross-subgenome test find all eight (1–9, 2–15, 3–10,
-4–12, 5–13, 6–11, 7–16, 8–14; z −13 to −17), and every A chromosome is larger
-than its homeolog. The same change recovers durum wheat's seven A–B pairs
-(sets exactly A and B, z = 179) and eight pairs in _Inula conyzae_ (z = 136).
-No species without subgenomes reaches z = 5 (_Malva_ 2.6), and Cerastium
-(z = 35, sets misplacing two chromosomes) keeps the genome-wide test's 18 pairs.
-
-#figure(
-  image("fig/ranunculus_subgenomes.png", width: 100%),
-  caption: [_Ranunculus repens_: number-to-number distances ordered by
-  subgenome (white boxes) with homeolog pairs (red boxes), and the 8 × 8
-  A-versus-B block. Within a subgenome chromosomes are closer than homeologs
-  across subgenomes; each A chromosome is closest to one B partner.],
-) <fig-ranunculus>
+regression absorbs the split. The subgenome partition and the cross-subgenome
+test find such pairs: with the within-set pairs out of the background, each
+homeolog stands out against the other cross-set pairs. The partition's bar
+(z ≥ 10) is set well above what genomes without subgenomes reach, and a
+partition that misplaces chromosomes does not replace the genome-wide test
+unless it finds more pairs.
 
 The 2% effect floor exists because a tight background makes tiny
 differences significant: on simulated diploids, a pair 1.25% below the median
@@ -908,6 +883,11 @@ pairs from the map), plus control tracks.
   + Take the haplotype with the most chromosomes. Window every chromosome
     (250 kb) against every *other* chromosome of that haplotype, at k = 23
     (Section 5.4; n² profiles).
+  + *Repeat cap*: k-mers occurring more than 3 times in a chromosome are left
+    out (`--map-max-count`; 0 keeps all). Otherwise repeat arrays shared between
+    chromosomes read as near-identical homeology, and a repeat family spread
+    over one progenitor's chromosomes hides the homeolog among them (simulated
+    in `segmental_shared_te`).
   + *Size correction*: a larger chromosome contains more of any window's k-mers.
     Fit one slope of window distance on log(target length) over all (window,
     target) pairs, dropping outliers, and subtract it.
@@ -931,31 +911,26 @@ pairs from the map), plus control tracks.
     directions. Below 0.25× it is `near_allelic`, left to the
     residual-tetrasomy test and its repeat guards.
 ]
-Why the size correction: in the repeat-rich _Hesperis matronalis_ (six
-chromosomes of up to 875 Mb, every window 0.022–0.026 from every chromosome)
-the closest chromosome was simply the largest, producing chr01/chr02 "blocks"
-over 21% of the genome; in Arctic charr, ten unmatched blocks pointed at its
-largest chromosome, which alignment showed shares only scattered short hits
-with them. A per-target baseline would also remove this, but absorbs real
-homeology where many chromosomes are related (_Lathraea_), so a single slope is
-used. Why k = 23: at k = 15 about 40% of a window's k-mers occur by chance in any
-100 Mb chromosome, and salmonid homeologs barely stand out (masu 0.049 vs 0.057
-for unrelated chromosomes). Why reciprocity: homeology runs both ways, repeats
-need not. Without it, Glechoma gained two short blocks onto chr16 at a third of
-the homeolog distance (shared repeats) and the diploid _Malva sylvestris_ had
-seven blocks; with it, Glechoma has exactly its nine known pairs (78% of the
-genome) and _Malva_ none.
+Why the size correction: in a repeat-rich genome with very large chromosomes
+every window can be about equally close to every chromosome, and the closest is
+then simply the largest, which produces false blocks onto it. A per-target
+baseline would also remove this, but absorbs real homeology where many
+chromosomes are related, so a single slope is used. Why k = 23: at k = 15 about
+40% of a window's k-mers occur by chance in any 100 Mb chromosome, and the
+homeologs of an old duplication barely stand out from unrelated chromosomes.
+Why reciprocity: homeology runs both ways, repeats need not. Without it, shared
+repeats give short one-way blocks at a fraction of the homeolog distance, and a
+diploid gains blocks it should not have; with it, the simulated diploid has
+none and the simulated allotetraploid exactly its eight pairs.
 
 Why a LORe-like class: in salmonids about a quarter of the genome
 rediploidized tens of millions of years after the rest @Robertson2017-ya
 @Lien2016-lf. Those arms stopped recombining late, so they are less diverged
 than other homeologs, but they are no longer near-identical, so the
 residual-tetrasomy test (Section 6.10) is blind to them by design. The map
-sees them: in whitefish 13 reciprocal blocks (243 Mb, 40% of the block span)
-sit at 0.011–0.026 against a median block distance of 0.045. The band's lower bound keeps
-near-allelic blocks out (they are residual tetrasomy or repeats:
-_Lathraea clandestina_'s chr03/chr04 blocks at 0.002 against a median of 0.016
-are repeats, Section 6.10), and the two-way rule drops one-way low blocks. A
+sees them as reciprocal blocks well below the median block distance. The
+band's lower bound keeps near-allelic blocks out (they are residual tetrasomy
+or repeats, Section 6.10), and the two-way rule drops one-way low blocks. A
 second, younger duplication looks the same, so the reading names both.
 
 #algo("pair tracks and controls")[
@@ -974,23 +949,66 @@ second, younger duplication looks the same, so the reading names both.
   + Null: 500 random groupings with the same group sizes (seeded per species).
     z = (observed − null mean) / null SD; report k with |z| ≥ 2.
 ]
-A strong balanced two-group partition (`daInuConz1` 8 vs 8, z = 10.6) is a
-candidate subgenome structure; the rediploidization stage pools chromosomes
-across it (Section 6.9). For _Inula_ the genome-wide pair test found nothing,
-but the size-independent subgenome partition of the homeologs stage
-(Section 6.4) gives the same sets and eight cross-set pairs.
-`pair_depth_cv` = SD / mean of the accepted pairs' distances: one duplication
-event diverges every pair to about the same depth (`daGleHede1` 0.042).
+A strong balanced two-group partition is a candidate subgenome structure; the
+rediploidization stage pools chromosomes across it (Section 6.9). Where the
+genome-wide pair test finds nothing, the size-independent subgenome partition
+of the homeologs stage (Section 6.4) can give the same sets and the cross-set
+pairs. `pair_depth_cv` = SD / mean of the accepted pairs' distances: one
+duplication event diverges every pair to about the same depth (a low CV).
 
-== te (optional): TE markers
+== te (optional): TE markers and subgenome-specific repeats
 
-For each pair of copies of a chromosome, at k = 13: high-copy k-mers (count
-≥ 100, mostly repeats) and markers (high-copy k-mers ≥ 2× more abundant in one
-copy). `te_marker_fraction` = markers / high-copy k-mers of both copies.
-For chromosomes with three or more copies, the copies are split in two by
-distance and `split_ratio` = cross-group fraction / within-group fraction. The
-absolute fraction does not separate diploid, auto and allo (the diploid _Malva_
-spans 0.05–0.25); the within-genome split does.
+Two readings of repeat (TE-like) k-mers, both with `--with-te` or `--full`.
+
+*Markers between copies* (`subgenomes/`). For each pair of copies of a
+chromosome, at k = 13: high-copy k-mers (count ≥ 100 in at least one copy,
+mostly repeats), and markers among them, enriched in one copy:
+$|E| ≥ 1$ for $E = log_2((a+1) \/ N_a) - log_2((b+1) \/ N_b)$, on the true
+counts $a$ and $b$ normalised by each copy's k-mer total $N$ (mmkt's enrich
+score; a twofold difference). `te_marker_fraction` = markers / high-copy k-mers
+of both copies. For chromosomes with three or more copies, the copies are split
+in two by distance, and `split_contrast` = (cross − within) / (cross + within +
+0.02) of the fractions across and within the two groups: 0 is no structure,
+1/3 is twice the markers across as within. The 0.02 keeps a split read from a
+few hundred k-mers from making a large contrast. The absolute fraction does not
+separate diploid, auto and allo genomes; the within-genome contrast does, and
+`rediploidization` reads it as `te_contrast`. Before 0.5.0 every count below
+100 read as 0 before a twofold test (`--marker-rule floor`), so a k-mer at 150
+in one copy and 99 in the other was a marker.
+
+*Subgenome-specific repeats* (`te_subgenomes/`). Do the same repeat k-mers mark
+one group of copies across chromosome numbers, as when progenitors with
+separate TE histories merged (allo-like), rather than differing copy by copy
+(auto-like)? The method follows Jaron and Cerca's k-mer approach to separating
+subgenomes.
+
+#algo("subgenome-specific repeats")[
+  + Homeologous sets: all copies of a number joined with the copies of its
+    homeolog partners.
+  + A k-mer (k = 15) is differential in a set when its copies split, at the
+    largest gap in density, into high (each ≥ 20 occurrences) and low (≥ 10×
+    lower).
+  + Cluster the copies (average linkage on phi over k-mers differential in ≥ 2
+    sets) into 2, 3 and 4 clusters. A k-mer is *consistent* when, in every set
+    it splits, its high copies fall in one cluster that holds none of its low
+    copies.
+  + Null: shuffle each k-mer's calls among each set's copies (1,000 times),
+    which keeps every per-set split and breaks the linkage across sets.
+  + Call `subgenome_specific_repeats` if the consistent fraction is ≥ 0.15 and
+    above the null maximum, at least 5 sets can be checked against the split by
+    distance and ≥ 2/3 of them agree, the two haplotypes of each chromosome fall
+    in one cluster, and the clusters are not just the shorter and longer
+    homeologs. Otherwise the first rule that fails names the call (`none`,
+    `none_within_null`, `none_too_few_sets`, `none_disagrees_with_distance`,
+    `none_haplotype_incoherent`, `none_length_confounded`).
+  + Paint each copy's 500 kb windows by the Poisson likelihood of their marker
+    counts under each cluster's rates (Section 8.11).
+]
+The haplotype guard: the two haplotypes of a chromosome come from one
+progenitor, so subgenome-specific repeats must put them in one cluster; with
+≥ 5 haplotype pairs and more than 25% in different clusters the call is
+`none_haplotype_incoherent`. Where this test ran, the summary's TE answer reads
+its call.
 
 == rediploidization: fusions and per-chromosome states
 
@@ -1014,9 +1032,8 @@ spans 0.05–0.25); the within-genome split does.
   + `lineage_divergence` = $-ln(c) \/ k$ of the partner containment: how long the
     fused lineage has been diverging.
 ]
-A fusion on one haplotype in a genome with no other duplication (the land snail
-_Monacha_, chr23+chr24 joined in HAP1 only) is a fusion polymorphism or a
-scaffolding join, not rediploidization; the summary says so.
+A fusion on one haplotype in a genome with no other duplication is a fusion
+polymorphism or a scaffolding join, not rediploidization; the summary says so.
 
 === Lineage split within a chromosome number
 
@@ -1048,8 +1065,8 @@ scaffolding join, not rediploidization; the summary says so.
     distance; median over chromosomes).
 ]
 The exchange readout compares different chromosome numbers; when subgenome
-copies share a number, an exchange shows as a switch. The weevil's HAP1 chr09
-is A to 40 Mb and B after it. In polysomic genomes the nearest copy changes in
+copies share a number, an exchange shows as a switch: a copy that reads as A
+for part of its length and as B after it. In polysomic genomes the nearest copy changes in
 short blocks between equally close copies, which the contrast and lineage-level
 rules exclude.
 
@@ -1061,6 +1078,29 @@ fused copy (`d_fused`). The junction is the boundary that best separates the
 two components' windows; `junction_gradient` = median `d_unfused` within the
 inner 20% of each arm over the outer 20%. Above 1 means divergence peaks at the
 fusion site @Xie2026-aq.
+
+=== Identity by descent
+
+Copies that share a recent ancestor (selfing, a bottleneck) are near-identical
+over megabases. Their within-group distance goes to about 0, so cross over
+within soars with no divergence between the groups, and a split appears where
+there is none.
+
+#algo("identity-by-descent mask")[
+  + The genome's allelic level: the median distance from each copy's window to
+    its nearest other copy.
+  + A window where a copy is closer than `--ibd-ratio` (0.25) × that level to a
+    copy of its own group has this within distance floored at the allelic
+    level. Runs of such windows at least half `--min-segment-bp` long are the
+    tracts in `ibd_tracts.tsv`.
+  + The split is read on the floored track: is the other group further than
+    ordinary alleles? Real lineages are, even when each is internally
+    near-identical.
+  + `dist_split_ibd` and `te_contrast_ibd`, the distance split and TE contrast
+    recomputed with the floor, decide those two rules; segments only the
+    unfloored track called are listed in `split_segments_ibd`, not counted.
+]
+Simulated in `autotetraploid_ibd`: every chromosome stays `tetrasomic_like`.
 
 === Pooling for two-copy genomes
 
@@ -1077,7 +1117,7 @@ partition. Pooled groups are read on whole-chromosome distance only.
     table.header([*State*], [*Rule*]),
     [`fusion_lineages`], [the chromosome is a component of a detected fusion],
     [`resolved_lineages`], [balanced split, `dist_split` ≥ 2.5 and extent `whole`; pooled: `dist_split` ≥ 2.5 (any two different numbers are far apart, so for pooled pairs this mostly says "these are homeologs, not alleles")],
-    [`partially_resolved`], [two or more of: `dist_split` ≥ 1.25, `te_split` ≥ 2, a windowed segment; pooled: resolved but carrying residual tetrasomy],
+    [`partially_resolved`], [two or more of: `dist_split` ≥ 1.25, `te_contrast` ≥ 1/3, a windowed segment; pooled: resolved but carrying residual tetrasomy],
     [`candidate`], [exactly one of those],
     [`tetrasomic_like`], [none: the copies are interchangeable],
     [`one_divergent_copy`], [one copy apart, with chromosome-wide (distance or TE) evidence; a windowed segment alone does not count],
@@ -1130,38 +1170,34 @@ from Section 6.5, for every homeolog pair (whole-chromosome or block).
 ]
 #caution(title: "Why the complexity guard matters")[
   Position-free containment cannot tell shared repeats from shared sequence.
-  Glechoma's chr14/chr17 block (16–22 Mb) read as near-allelic in all eight
-  copy directions, but it is a centromeric satellite: it compresses to
-  0.06–0.13 against 0.32 for the rest of the chromosome and aligns at only
-  94–96%. Homeologous centromeres inherit one satellite family, so the
-  unrelated control does not remove it. _Lathraea clandestina_'s chr03/chr04
-  segment is repeat-dense (0.19–0.27 against a median 0.29) and aligns at
-  98–99% against 99.9–100% for the alleles. Pilosella's segments, by contrast,
-  align at the allelic level (99.6–99.8%) and passed this guard; they fell to
-  the own-homolog cut on 22 October (below).
+  A centromeric satellite shared by two homeologs reads as near-allelic in
+  every copy direction, although it compresses far better than the rest of the
+  chromosome and aligns well below allelic identity. Homeologous centromeres
+  inherit one satellite family, so the unrelated control does not remove it;
+  the complexity guard does. Every chromosome of the simulated
+  `residual_tetrasomy` scenario starts with the same satellite array as a
+  decoy (@fig-resid).
 ]
 
 #caution(title: "Why the own-homolog condition matters")[
   The first version counted any window close to a homeolog copy. An exchange in
   one copy then passed the pair vote from the three copies that see it (the
   simulated `segmental_homeology` scenario failed this way), and so did contigs
-  swapped between homeologs in masu's reference-scaffolded HAP2. 6 of masu's 8
-  earlier residual chromosomes rested on windows whose own homolog was
-  0.03–0.085 away, homeolog distance, not missing sequence.
+  that reference-guided scaffolding had swapped between homeologs: in those
+  windows the copy's own homolog was at homeolog distance, not missing.
 ]
 
-#caution(title: "Distances are read one way (22 October 2026)")[
+#caution(title: "Distances are read one way")[
   Each window's distance is −ln(containment)/k of _its_ k-mers in the other
-  copy, so sequence missing from the other copy reads as divergence. Arctic
-  charr HAP1 chr09's first 6 Mb read 0.07–0.09 from HAP2 chr09, but HAP2 (51 Mb
-  against 62) reads 0.0006 back: HAP2's assembly lacks the stretch. Masu's
-  original assembly, _Lathraea_, _Monomorium_ and 72 Mb of masu (Wu 2026) were
-  exchange candidates of this kind. And where a chromosome's own copies are
-  barely closer than its homeologs (_Pilosella_: alleles 0.002–0.020,
-  homeologs a median 0.0115), the old own-homolog condition (3 × the allelic
-  level) admitted windows where a homeolog copy was _closer_ than the copy's own
-  allele: 79 Mb of _Pilosella_'s and 310 Mb of _Eleocharis_' residual
-  tetrasomy, each mostly seen by three of four copies. Both now read zero.
+  copy, so sequence missing from the other copy reads as divergence: a stretch
+  that one haplotype's assembly lacks reads far from that copy, while the copy
+  that lacks it reads near 0 back. That is why the allelic level takes the
+  lower direction and exchanges need the reverse check. And where a
+  chromosome's own copies are barely closer than its homeologs, an own-homolog
+  condition of 3 × the allelic level alone admits windows where a homeolog
+  copy is _closer_ than the copy's own allele, which then reads as residual
+  tetrasomy seen by three of four copies. The own homolog must therefore lie
+  within the same cut as the partner.
 ]
 
 == summary: the decision logic
@@ -1192,8 +1228,9 @@ sets are stated.
 + Three or more copies: mostly tetrasomic → auto-like; mostly split →
   allo-like; a mixture → mixed.
 
-*TE markers.* Only `te_split` is read: ≥ 2 on chromosomes that also split by
-distance means separate repeat histories.
+*TE markers.* Where the subgenome-repeat test ran, its call is the answer
+(Section 6.8). Otherwise the pairwise markers are read: a TE contrast on
+chromosomes that also split by distance means separate repeat histories.
 
 *Rediploidization.* Fusions (between copies of a duplicated genome) → yes
 (high); mixtures of split and tetrasomic-like chromosomes → likely under way;
@@ -1212,7 +1249,7 @@ flagged, not discarded.
 `report` writes one self-contained HTML page per species. `panel` stacks all
 species into `panel_summary.tsv`, `rediploidization_panel.tsv`,
 `species_summaries.tsv`. `simulate` writes synthetic assemblies with a known
-answer (Chapter 10). `cleanup` deletes k-mer tables and keeps every result.
+answer (Chapter 9). `cleanup` deletes k-mer tables and keeps every result.
 
 // ================================================================ 5
 
@@ -1241,9 +1278,10 @@ map: what each file is for and the columns you will actually read.
   [`windowed/windowed_all.tsv`], [per window of `unit_a` vs `unit_b` (same number): `kmers_a`, `shared`, `distance`],
   [`structure/genome_partition.tsv`], [partitions with `group_sizes`, `separation_ratio`, `z_score`, `groups`],
   [`structure/pair_synchrony.tsv`], [`pair_depth_median`, `pair_depth_cv`],
-  [`subgenomes/te_marker_fraction_by_lineage.tsv`], [`split_ratio` per chromosome],
+  [`subgenomes/te_marker_fraction_by_lineage.tsv`], [`split_contrast` per chromosome],
+  [`te_subgenomes/summary.tsv`], [the subgenome-repeat test per number of clusters: consistent fraction, null, `call`],
   [`rediploidization/fusions.tsv`], [per tested scaffold: `components`, `containment`, `sibling_excess`, `lineage_divergence`, `status`],
-  [`rediploidization/rediploidization_by_chrom.tsv`], [per chromosome: groups, `dist_split`, `te_split`, `split_extent`, `split_segments`, `copy_state`, `state_basis`, `pooled_with`, residual and exchange columns, `block_partners`],
+  [`rediploidization/rediploidization_by_chrom.tsv`], [per chromosome: groups, `dist_split`, `te_contrast`, IBD columns, `split_extent`, `split_segments`, `copy_state`, `state_basis`, `pooled_with`, residual and exchange columns, `block_partners`],
   [`rediploidization/residual_tetrasomy.tsv`], [per copy and partner: windows, near-allelic and shared-with-control counts, `allele_level`, runs vs null, segments, exchange segments],
   [`rediploidization/rediploidization_summary.tsv`], [genome-level counts, residual and exchange totals, `map_*` metrics],
   [`summary.tsv`, `summary.md`], [the four answers, confidence, evidence],
@@ -1267,176 +1305,6 @@ map: what each file is for and the columns you will actually read.
 #include "plots_chapter.typ"
 
 
-= Walkthroughs
-
-== Glechoma hederacea: a two-haplotype allotetraploid
-
-*Input.* Two haplotypes, 18 chromosomes each, numbered by name.
-
-*Matrix.* HAP1 chr02 vs HAP2 chr02: 0.0128 (alleles). HAP1 chr02 vs HAP1 chr03:
-0.0474. HAP1 chr01 vs HAP1 chr02: 0.113 (unrelated). So chr02 and chr03 are
-four times further apart than alleles but less than half as far as unrelated
-chromosomes: homeologs.
-
-*Homeologs.* Nine pairs, all at q ≈ 0 and z between −18.6 and −20.7:
-chr02–03 (0.047), chr01–05, chr04–10, chr06–09, chr07–08, chr12–13, chr11–15,
-chr16–18, chr14–17 (0.054). `distance_ratio` 3.5 (median). Pair-depth CV 0.042:
-one synchronous event. The genome partition into nine pairs has z = 23.8.
-
-*Homeology map* (Figure below). 78% of the genome in 39 reciprocal blocks, the
-same nine pairs, no chromosome with two partners, block CV 0.047.
-
-#figure(image("../../results/daGleHede1/homeologs/homeology_map.png", width: 100%),
-  caption: [Glechoma: every chromosome is duplicated on exactly one partner
-  along most of its length. Grey gaps are regions where the homeolog is not
-  detected (diverged beyond k-mer reach, or lost).])
-
-*Rediploidization stage.* Each chromosome is pooled with its partner (four
-copies); every pool splits by `dist_split` 3.5–4.6, so all 18 are
-`resolved_lineages`. The residual test finds nothing. An earlier version called
-chr14/chr17 residual-tetrasomic over a mid-chromosome block (figure below);
-that block is a centromeric satellite and is now excluded (Section 6.10).
-
-#figure(image("../../results/daGleHede1/homeologs/windowed_chr14x17.png", width: 100%),
-  caption: [chr14 × chr17, all eight copy directions. Outside ~14–23 Mb the
-  homeologs are 0.03–0.05 apart; inside, k-mer containment says ~0.003, as close
-  as alleles. Alignment disagrees (94–96% identity there, for the allele as well
-  as the homeolog), and the block compresses 3–5× better than the rest of the
-  chromosome: a satellite array shared by the two homeologous centromeres, not
-  retained pairing.])
-
-*Summary.* Ploidy: 2 copies × 18 numbers in sets of 2, x ≈ 9, up to 4x.
-Origin: allo-like (disomic-like), high. Rediploidization: diverged throughout.
-
-*What to take away.* Glechoma is the textbook allo-like genome: a single
-synchronous duplication, every chromosome paired, no stretch where homeologs
-are as close as alleles. Its one apparent exception taught the tool to ignore
-repeat-dense windows.
-
-== Schizothorax curvilabiatus: rediploidization by fusion
-
-*Input.* Four haplotypes × 25 chromosome numbers (an autotetraploid snow carp).
-HAP3 and HAP4 chr19 are 69.5 Mb, against 37.8 and 40.2 Mb for HAP1 and HAP2
-chr19; chr22 is missing from HAP3 and HAP4.
-
-*Fusions.* HAP3 chr19 and HAP4 chr19 are long-copy candidates. Each contains
-chr22's k-mers far above background (containment 0.452 and 0.437, z ≈ 48), 3.4×
-more than their unfused siblings do; chr22 is absent from both haplotypes:
-`status = fusion`, components chr19+chr22, `lineage_divergence` 0.035–0.036.
-
-*Lineages.* chr19's copies split HAP1+HAP2 vs HAP3+HAP4 at `dist_split` 8.1
-(0.007 within, 0.055 across), `te_split` 5.6, and along the whole chromosome
-(89% of windows, against a genome null of 7%): `fusion_lineages`.
-chr17 splits only over its last 8 Mb (24% covered, beats the null),
-`dist_split` 1.21, `te_split` 3.2: `partially_resolved`, regional. Most
-chromosomes (17 of 25) are `tetrasomic_like`.
-
-#figure(image("fig/snowcarp_windows.png", width: 100%),
-  caption: [`SchCurv1` windows along HAP1. chr19: the fused copies stay far all
-  along. chr17: the copies separate only towards the end.])
-
-*Summary.* 4 copies × 25, no older sets. Origin: mixed (tetrasomic-like and
-split chromosomes). Rediploidization: yes, one fusion between copies (the snow
-carp mechanism), high. This is the published result of #tc(<Xie2026-aq>),
-recovered without being told where to look. Aligning HAP3 chr17 to HAP1 shows
-why chr17 splits only at its end: HAP3 is inverted from ~27 Mb to the end, the
-inversion mechanism Xie et al. describe for this chromosome.
-
-== Strophosoma melanogrammum: an AAB triploid in two files
-
-*Input.* HAP1 has 20 chromosomes, HAP2 has 10. The ToL k-mer ploidy plot says
-triploid, AAB.
-
-*Matrix.* chr1–10 are shared; chr11–20 are private to HAP1. Each private
-chromosome is closest to one shared number: HAP1 chr11 to chr01 at 0.049 against
-a median 0.098 to the other numbers (1.97×), chr12 to chr03 (1.99×), chr13 to
-chr04, ... chr19 to chr09 (2.37×). Ten matches out of ten: an extra set.
-HAP1 chr11–20 become `HAP1B_chr01`–`HAP1B_chr10`.
-
-*Copies.* Every chromosome now has three copies. On chr01, HAP1 and HAP2 are
-0.011 apart (the two A copies); HAP1B is 0.049 from both (B). The bipartition
-isolates HAP1B with `dist_split` 4.6 and `te_split` 3.1: `one_divergent_copy`,
-odd haplotype HAP1B, on 9 of 10 chromosomes.
-
-*Summary.* Ploidy: 3 copies × 10 numbers, HAP1B split out, odd copy number.
-Origin: AAB-like, one divergent chromosome set, high. Rediploidization: not
-assessable (a divergent set is not a lineage that split off).
-
-*The odd one out.* On chr09 the outlier is HAP2, not HAP1B. Along HAP1 chr09
-the windows show why: it matches the other A copy over 0–40 Mb (0.004 against
-0.015 to B) and the B copy from 40 Mb to its end (0.004 against 0.018 to A), so
-chr09 reads AAB on one half and ABB on the other. The lineage-switch readout
-(Section 6.9) reports it as `HAP1:0.0-40.0Mb~HAP2;40.0-81.4Mb~HAP1B`: a
-homeologous exchange with replacement, or a phasing switch between the two sets
-held in HAP1's file (Hi-C would tell).
-
-== Oncorhynchus masou: when a guard is missing
-
-*Input.* Two haplotypes × 33. HAP2 was contig-level and was scaffolded on HAP1
-for this project (`workflows/prep/scaffold_by_reference.py`): its contigs were
-placed where they align best on HAP1.
-
-*The first result.* Residual tetrasomy on 8 of 10 paired chromosomes, 54 Mb,
-62% terminal: an apparently textbook salmonid. #tc(<Lien2016-lf>) describe such
-regions in Atlantic salmon.
-
-*What was wrong.* In a region where two homeologs are similar, a HAP2 contig
-from chromosome B aligns almost as well to A and can be placed there. HAP1 A is
-then near-identical to "partner" HAP2 B (which carries A's sequence), and far
-from its own HAP2 A (which carries B's). Three of the four copies see a
-near-allelic stretch and the pair vote passed. The tell: those windows' own
-homolog distance was 0.03–0.085, homeolog distance.
-
-*The current result.* With the own-homolog condition and the repeat guard:
-residual tetrasomy on one pair, chr17/chr29 (8.6 Mb, seen from all 4 copies);
-exchange candidates on 3 chromosomes, each in 1 of 2 copies (the swapped
-contigs, now read as what they are). The size-corrected homeology map finds
-16.5% of the genome in blocks, 17 chromosome pairs, and 8 chromosomes with
-blocks on two or three others (chr32: chr01+chr04+chr33): the reshuffled
-salmonid karyotype. One residual pair is not enough to call an auto-like
-origin, so the origin reads allo-like (medium).
-
-*What to take away.* Our own preprocessing produced the strongest
-"biological" signal in the panel. Masu remains a useful salmonid, but its
-residual numbers carry that history; Arctic charr and whitefish, assembled
-with both haplotypes scaffolded, are the cleaner salmonid tests. The k-mer map
-reaches 18–30% of their genomes; neither shows residual tetrasomy, but both
-show LORe-like blocks (Section 6.6): whitefish 243 Mb in five chromosome pairs,
-charr 8.5 Mb on one pair (chr09/chr11), at chromosome ends, as #tc(<Lien2016-lf>)
-found the delayed regions of salmon to include telomeres.
-
-*Since then.* A phased Hi-C assembly of masu with both haplotypes at
-chromosome level has been published @Wu2026-zm (GenBank GCA_052849675.1 and
-GCA_052849655.1). It replaces our self-scaffolded pair as `OncMaso1_wu2026`
-(`workflows/prep/masu_wu2026_prep.sh`). Its HAP2 numbers its chromosomes
-differently from HAP1: renumbering corrected 23, displaced 2 (HAP2 chr17 →
-31, chr23 → 25) and left HAP2 chr32 ambiguous (2.9×). The first renumbering
-run blocked these corrections because a few chromosomes had no allele in the
-other haplotype (Section 6.3).
-
-On the published assembly: residual tetrasomy on none of 28 tested
-chromosomes (the self-scaffolded chr17/chr29 signal does not reappear), no
-LORe-like blocks, and 6 near-allelic blocks that the residual test's guards
-reject. The homeology map finds 22% of the genome in 63 blocks, 17
-chromosome pairs, and 7 chromosomes with blocks on two or three partners
-(chr08: chr07+chr16+chr26). Exchange candidates sit on 13 chromosomes
-(166 Mb), almost all in one of the two copies; on a Hi-C-phased assembly
-they are either real exchanges or phasing switches between homeologs, and
-need alignment before either reading. The origin reads allo-like (medium) and
-rediploidization advanced. Set against Atlantic salmon, where about a quarter
-of the genome rediploidized late @Lien2016-lf, the k-mer map does not see
-masu's delayed regions as a distinct low-divergence class. Chapter 13 shows
-both masu assemblies.
-
-#figure(image("../../results/fSalAlp3/homeologs/homeology_map.png", width: 82%),
-  caption: [Arctic charr after the size correction: reciprocal blocks (solid)
-  cover 18% of the genome in 18 chromosome pairs, and 6 chromosomes carry
-  blocks on two homeologs (salmonid fusions since the duplication). Before the
-  correction, ten unmatched blocks pointed at chr01, the largest chromosome;
-  alignment showed only scattered short hits, a target-size artefact.])
-
-// ================================================================ 7
-
 = Validation
 
 == Simulated genomes
@@ -1444,7 +1312,10 @@ both masu assemblies.
 `ploidyspec simulate` writes random-sequence genomes with transposable-element
 families at high copy number; every haplotype except HAP1 carries a
 transposition and an inversion, so copies are not collinear. The end-to-end
-test (22 tests) runs the whole pipeline on each scenario.
+tests (27, in `tests/end_to_end.rs`;
+`cargo test --release --test end_to_end -- --ignored --test-threads 1`) run the whole
+pipeline on each scenario and compare its calls with the scenario's
+`truth.tsv`.
 
 #table(
   columns: (1.3fr, 2.7fr, 1.4fr),
@@ -1458,139 +1329,9 @@ test (22 tests) runs the whole pipeline on each scenario.
   [residual tetrasomy], [diverged homeologs except the last 60% of two pairs; a satellite at every chromosome start], [residual on exactly those four chromosomes; satellite excluded; "auto-like origin"],
   [allotriploid, one file], [AAB with A + B in HAP1's file], [HAP1B split out; AAB-like],
   [segmental homeology], [a fused chromosome whose arms are homeologous to two others; an exchange in one haplotype], [two partners on chr01; exchange on HAP1 chr04 only],
+  [segmental homeology, shared TEs], [the same, but each progenitor's chromosomes share one TE family], [chr01's two partners still found, with repeat k-mers left out of the map],
+  [autotetraploid with IBD], [recent identity by descent between pairs of copies over parts of chr01 and chr02], [all `tetrasomic_like`; the tracts in `ibd_tracts.tsv`],
 )
-
-== Real anchors
-
-#table(
-  columns: (1.1fr, 1.6fr, 2.3fr),
-  table.header([*Anchor*], [*Known*], [*ploidyspec*]),
-  [`daGleHede1`], [allopolyploid], [9 pairs, CV 0.042, allo-like (high); map: exactly 9 pairs, 78%],
-  [`ddMalSylv1`], [diploid], [no pairs, 0% duplicated; not assessable],
-  [`fLepOcu1`, `fAmiCal2`], [no duplication since 2R], [one pair each, 0% in blocks; not assessable],
-  [`SchCurv1`, `SchYoun1`], [autotetraploid snow carps, fusions @Xie2026-aq], [all published fusions, in wave order; mixed with fusions],
-  [`drLytSali1`], [tetrasomic by classical genetics], [13/15 `tetrasomic_like`],
-  [`icStrMela3`], [triploid, AAB (k-mer ploidy plot)], [3 copies, AAB-like (high)],
-  [`lpTriTurg1`], [durum wheat, AABB], [the subgenome partition splits the 14 automatically numbered chromosomes into exactly the 7 A and 7 B (z = 179), and the cross-subgenome test finds all seven pairs, 1A–1B … 7A–7B (0.080–0.082, z −11 to −15), blind to the names; no window-map blocks; allo-like],
-  [`dmRanRepe1`], [4x on x = 8 @Karbstein2025-ou], [two subgenomes of 8 (z = 109, A 1.23× B), eight one-to-one pairs; window map 7 of 8 pairs, 6% of the genome; allo-like],
-)
-
-// ================================================================ 8
-== Fusion profiles: divergence spreads from the fusion site
-
-#tc(<Xie2026-aq>) report that in snow carps divergence between fused and
-unfused copies is highest at the fusion site and spreads along the arms. The
-fusion profiles (Section 6.9) measure this directly, without being told where
-the junctions are. Every one of the eleven fused copies is placed with its
-junction found at 94–100% agreement, and the gradient follows fusion age:
-
-#table(
-  columns: (0.9fr, 1.3fr, 1.2fr, 1.2fr),
-  table.header([*Wave (Xie et al.)*], [*Fusion*], [*Overall divergence*], [*Junction gradient*]),
-  [oldest], [chr19+chr22 (`SchYoun1`, `SchCurv1`)], [0.035–0.054], [2.7–4.1],
-  [middle], [chr04+15, chr08+16, chr20+23], [0.026–0.029], [2.1–2.6],
-  [youngest], [chr11+chr14], [0.015], [0.6–0.7 (flat)],
-  [-], [_Monacha_ chr23+24 (one haplotype)], [0.009], [0.8 (flat)],
-)
-
-Older fusions have both diverged further and concentrated that divergence at
-the junction; the youngest wave has not yet. The fused copies themselves
-stay within 0.001–0.008 of each other along their whole length.
-
-
-= What we got wrong, and fixed
-
-
-Checking results by hand found problems in three rounds (7 October, 9–11
-October, and 21 October). All are fixed and covered by tests; they are listed because earlier
-write-ups quoted numbers that depended on them.
-
-#table(
-  columns: (1.2fr, 2.4fr, 1.6fr),
-  table.header([*Problem*], [*What happened*], [*Fix*]),
-  [Window registration],
-  [Windows were compared at equal coordinates. After the first indel larger
-   than a window they compared different sequence, so across the panel only
-   0-34% of windows were usable. Every windowed-derived number was affected:
-   regional splits, `split_extent`, run-length and windowed-CV metrics.],
-  [Position-free windows (FastK profiles). Panel re-run.],
-
-  [Chromosome relabelling],
-  [`ddLepDrab1` HAP4 numbers 14 of 16 chromosomes differently. The check
-   rejected the whole batch because two units tied, so HAP4 stayed
-   mislabelled. Its "strongest allo candidate" signals were all artefacts.
-   `ddHesMatr1` has a HAP1 chr01/chr02 swap below the old threshold; its
-   only homeolog pair was the swap.],
-  [One-to-one matching; mutual swaps at 2×. Both re-run.],
-
-  [Stale cache],
-  [Per-copy FASTAs and k-mer tables were reused by name. A re-run of
-   `drLytSali1` on a new, renumbered assembly kept the old sequences.],
-  [Cache records its source; rebuilt on any change.],
-
-  [Window noise],
-  [After the windowed fix, chance runs of split windows and ordinary
-   haplotype blocks were read as lineage splits, inflating
-   `one_divergent_copy` and `candidate`.],
-  [Null from crossing groupings; one copy apart needs chromosome-wide
-   evidence (Section 6.9).],
-
-  [Renumbering cycles],
-  [The whitefish's HAP2 numbering differs from HAP1 on 30 of 40 chromosomes in
-   long cycles; one unit with no allele blocked a cycle and the whole correction
-   was rejected. Eleocharis HAP2 chr11/chr12 were swapped with evidence on one
-   side only.],
-  [Displacement and one-sided swaps (Section 6.3).],
-
-  [A haplotype holding two sets],
-  [The AAB weevil's HAP1 holds A and B under different numbers, so it read as
-   2 copies of 20 chromosomes and "a phasing problem".],
-  [Extra sets split out as a third copy (Section 6.3).],
-
-  [Residual tetrasomy from artefacts],
-  [Masu's 54 Mb rested on homeolog-swapped contigs in its reference-scaffolded
-   HAP2; Glechoma's block was a centromeric satellite; Lathraea's was
-   repeat-dense; one pair (Glechoma) was enough to call an auto-like origin.],
-  [Own homolog must be near; repeat-dense windows excluded; origin needs two
-   pairs (Sections 6.10, 6.11).],
-
-  [Chromosome size],
-  [Whole-chromosome distance tracks chromosome size (correlation 0.8 with the
-   size difference), so partitions sorted chromosomes by size; in the homeology
-   map the largest chromosome won every window in repeat-rich genomes.],
-  [Size-adjusted pair distances; one size slope removed in the map (Sections
-   6.4, 6.6).],
-
-  [Size adjustment hiding subgenomes],
-  [The size regression absorbed a split into a larger and a smaller
-   subgenome, and the genome-wide pair test compared homeologs against
-   within-subgenome pairs that share repeats and are closer. Ranunculus,
-   durum wheat and _Inula_ lost every pair (the first version had found
-   Ranunculus's eight).],
-  [Size-independent subgenome partition and a cross-subgenome pair test;
-   map windows scored against the other subgenome only (Section 6.4).],
-
-  [Exchange between copies of one number],
-  [The exchange readout only compared different chromosome numbers.],
-  [Lineage switches (Section 6.9).],
-
-  [Silent on delayed rediploidization],
-  [Salmonid-style delayed (LORe) regions are less diverged than other
-   homeologs but not near-allelic, so neither the residual test nor the summary
-   mentioned them, although the map showed them (Chapter 14).],
-  [LORe-like block class in the homeology map (Section 6.6).],
-
-  [Masu assembly],
-  [Our masu HAP2 was contig-level and scaffolded on HAP1 by us; its swapped
-   contigs produced most of the first residual signal.],
-  [Re-run on the published phased assembly @Wu2026-zm (Section 9.4).],
-)
-
-Several inheritance-mode metrics from earlier work (`partition_consistency`,
-run length, `flip_rate`, the windowed CVs and a combined score) were
-retired, because labelling and window registration drove them. Their last
-values are archived in `meta/archive/` with a note.
-
 
 = Interpreting results, and the limits
 
@@ -1618,7 +1359,7 @@ values are archived in `meta/archive/` with a note.
   [diverged pairs with near-allelic stretches on ≥ 2 pairs], [autopolyploid origin with residual tetrasomy (salmonid-like); check terminal fraction and assembly history],
   [chromosomes with blocks on two partners], [karyotype rearranged since the duplication],
   [homeolog blocks far less diverged than the rest, both directions], [delayed (LORe-like) rediploidization of those regions, or a younger duplication],
-  [two subgenomes, chromosomes closer within a subgenome than to their homeologs], [allopolyploid: each subgenome carries its progenitor's repeats (durum wheat, Ranunculus, _Inula_); pairs show only against the cross-subgenome background],
+  [two subgenomes, chromosomes closer within a subgenome than to their homeologs], [allopolyploid: each subgenome carries its progenitor's repeats; pairs show only against the cross-subgenome background],
   [a strong partition but no detectable homeolog pairs], [subgenomes separated by repeat history after unique sequence diverged beyond k-mer reach],
   [two copies, no pairs, no partition, in a known polyploid], [the second set is diverged beyond k-mer reach, or the assembly holds one set per haplotype; not evidence of recombining copies],
   [one copy apart, same haplotype always], [assembly/phasing problem, or a split-out extra set (AAB)],
@@ -1631,15 +1372,15 @@ values are archived in `meta/archive/` with a note.
 - One individual: structure, not inheritance; not origin.
 - The assembly is part of the measurement (Section 3.3).
 - Old duplications fade below k-mer detection (~8–10% divergence).
-- Thresholds are provisional (tuned on simulations, snow carps, Glechoma,
-  _Malva_) and every one is a command-line flag (Appendix A).
-- Holocentric genomes (_Eleocharis_) break and fuse chromosomes readily
+- Thresholds are provisional (tuned on simulations and real assemblies) and
+  every one is a command-line flag (Appendix A).
+- Holocentric genomes (sedges, for example) break and fuse chromosomes readily
   @Hipp2009-hz @Bures2013-zm @Mandrioli2020-hc, so chromosome numbers need not
   track ancestral units, and arm- and junction-based readings are weaker.
 - Inheritance is per chromosome and can be partial or genotype-dependent
   @Bourke2017-hd @Dalle-Palle2022-vr; "allo-like" on a chromosome means its
   copies do not mix today, not that the species is disomic everywhere.
-- Repeat signals (TE split, partition in wheat) separate subgenomes by the
+- Repeat signals (the TE contrast and subgenome repeats, the subgenome partition) separate subgenomes by the
   same principle as TE-signature phasing @Session2023-vh; they are not
   independent of repeat turnover at centromeres @Su2019-kj @Chen2024-qk.
 
@@ -1656,81 +1397,41 @@ assembly:
   [Sequence divergence between duplicated sets], [homeolog pair distance, `distance_ratio`, `dist_split`],
   [Structural divergence], [fusions between copies; regional lineage splits],
   [Temporal heterogeneity (diploidization)], [mix of states across chromosomes; `pair_depth_cv`; fusion `lineage_divergence`; LORe-like blocks],
-  [TE distribution], [`te_split` (within-genome contrast)],
+  [TE distribution], [`te_contrast` (within-genome contrast); the subgenome-repeat call],
 )
 
-`ploidyspec panel` builds an exploratory PCA over these numbers
-(Section 8.13). It is a picture, not a classifier.
-
-== Open questions
-
-Settled on 10–11 October (by alignment, read k-mer spectra, or a fix):
-Glechoma chr14/chr17 (satellite), Lathraea chr03/chr04 (repeats; 98–99% vs
-99.9% alleles), Pilosella chr04/chr05 (homeolog = allele identity, but in 3
-of 4 copies, and its alleles are as diverged as its homeologs genome-wide, so
-the residual test cannot read it; dropped 22 October),
-weevil chr09 (A to 40 Mb, B after: a lineage switch), snow carp chr17 (an
-inversion in HAP3 from ~27 Mb), Monacha (HAP2 chr24 + chr23 joined at
-~37 Mb), drAriEdul1 chr01 (a 19 Mb divergent HAP4 block), _Salix triandra_
-(triploid) and _Rosa spinosissima_ (tetraploid, AABB), Hesperis chr01/chr02
-and charr chr01 (size artefacts), Cerastium (18 large–small homeolog pairs:
-subgenomes of different chromosome size). Settled on 21 October: Ranunculus
-(two subgenomes of 8 and eight homeolog pairs, hidden by the size adjustment
-and by subgenome-specific repeats until the cross-subgenome test).
-
-Still open:
-- Xie et al.'s exact coordinates for the `SchCurv1` chr17 inversion.
-- Primary chromosome counts for Cerastium and Ranunculus.
-- Hi-C to tell biology from assembly for the weevil chr09 switch and the
-  Monacha join.
-- Gene-based methods for duplications beyond k-mer reach (salmonids, snails).
-- The open questions raised by the literature (Section 14.6).
-
-// ================================================================ 9
-
-= Every species so far
-
-Each card below is generated from the result files
-(`docs/guide/make_guide_species.py`). The table gives the overview; the
-cards give, per species: what is known, the assembly and any numbering fixes,
-distances, duplication by each method, states, fusions, residual tetrasomy and
-exchange with their support, the four answers with confidence and evidence,
-and caveats. "Dup. (map)" is the share of the genome in reciprocal homeolog
-blocks; "–" means the map has not run (one haplotype) or the run predates it.
-
-#include "guide_species.typ"
-
-// ================================================================ 14
-
-= The literature: where ploidyspec stands
-
-#include "literature_chapter.typ"
+`ploidyspec panel` stacks these numbers across species, and
+`ploidyspec-plots --panel` draws an exploratory PCA from them (Section 8.13).
+It is a picture, not a classifier.
 
 // ================================================================ A
 
+#set heading(numbering: none)
 = Appendix A: parameters
 
 #params(
-  [`--k`], [15,23], [largest k above the chance floor is used; k = 23 on every panel pair],
+  [`--k`], [15,23], [largest k above the chance floor is used; k = 23 is usable on chromosome-scale sequence],
   [`--min-len`], [1 Mb], [chromosome-scale sequences only],
-  [rename ratio / swap], [3× / 2×], [real mismatches were 4.6–96×; `ddHesMatr1`'s swap 3.1× and 2.3×],
-  [extra-set ratio, min units], [1.3×, 3], [weevil B set 1.5–2.4×; a fusion leftover is one unit],
+  [rename ratio / swap], [3× / 2×], [real numbering mismatches are far above 3×; a mutual swap has evidence from both sides],
+  [extra-set ratio, min units], [1.3×, 3], [a second set's chromosomes are clearly closer to one number each; a fusion leftover is one unit],
   [`--fdr-alpha`, `--min-effect`], [0.05, 2%], [a 1.25% difference reached z = −4 on simulated diploids],
   [`--window`, `--window-k`], [250 kb, 15], [allelic resolution along chromosomes],
   [map k, z, min block], [23, 3, 6 windows + null], [chance hits negligible at k = 23],
   [map pair minimum], [2 Mb reciprocal], [one short block is not a pair],
-  [`--dist-split`, `--te-split`, `--window-split`], [1.25, 2.0, 1.25], [tuned on snow carps],
+  [`--dist-split`, `--te-contrast`, `--window-split`], [1.25, 1/3, 1.25], [tuned on simulations and real assemblies; 1/3 is about twice the markers across lineages as within],
+  [`--ibd-ratio`], [0.25], [a copy closer than a quarter of the allelic level to one of its own group is identical by descent there],
+  [`--map-max-count`], [3], [leaves repeat k-mers out of the homeology map],
   [`--min-segment-bp`], [2 Mb], [shortest segment or block],
   [`--residual-ratio`], [3], [near-allelic = within 3× the allelic level],
-  [`--residual-homeolog-frac`], [0.25], [masu residual windows 0.1× homeolog; false ones 0.7–0.9×],
-  [`--residual-min-run`], [8 windows], [near-homozygous genomes had nulls of 3],
+  [`--residual-homeolog-frac`], [0.25], [true residual windows sit far below the homeolog distance; repeats and missing sequence close to it],
+  [`--residual-min-run`], [8 windows], [in near-homozygous genomes the shuffled maximum falls to 3–4 windows],
   [allelic cap], [1.5× genome median], [a large exchange hid itself at 5×],
   [exchange ratio], [2×], [homeolog clearly closer than own homolog],
-  [fusion: long ratio, z, sibling excess], [1.4×, 10, 2.5×], [SchCurv1 fusion 3.4×, homeology 0.9×],
-  [partition z for pooling], [10], [daInuConz1 10.6],
-  [subgenome partition z, smaller set, permutations], [10, 25%, 200], [subgenome species 109–179; no other species above 5 (_Malva_ 2.6)],
-  [summary: residual pairs, duplication pairs, map fraction], [2, 3, 30%], [one pair is not an origin; gar and bowfin pass one pair],
-  [LORe-like band, min blocks], [0.25–0.6× median block distance, 6], [below 0.25× is the residual test's (near-allelic); whitefish LORe-like blocks 0.011–0.026 against a median of 0.045],
+  [fusion: long ratio, z, sibling excess], [1.4×, 10, 2.5×], [a fused partner is far more enriched in the fused copy than in unfused siblings; homeology alone is not],
+  [partition z for pooling], [10], [a balanced two-group partition far above random splits],
+  [subgenome partition z, smaller set, permutations], [10, 25%, 200], [genomes with subgenomes score far above 10, genomes without them well below],
+  [summary: residual pairs, duplication pairs, map fraction], [2, 3, 30%], [one pair is not an origin: a genome without a duplication can pass one pair],
+  [LORe-like band, min blocks], [0.25–0.6× median block distance, 6], [below 0.25× is the residual test's (near-allelic); salmonid delayed rediploidization @Lien2016-lf],
   [LORe-like reading], [≥ 1 two-way pair, ≥ 4 Mb], [one short low block is noise],
 )
 
@@ -1755,8 +1456,8 @@ blocks; "–" means the map has not run (one haplotype) or the run predates it.
 
 = Appendix C: references
 
-All works cited in this guide and the further literature reviewed for
-Chapter 14 (86 works).
+All works cited in this guide, and further literature reviewed for it
+(86 works).
 
 #set text(size: 9pt)
 #bibliography("references.bib", title: none, full: true, style: "apa")
